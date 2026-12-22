@@ -17,6 +17,7 @@
   color:var(--text)
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);min-height:100dvh}
 button,input,select{font:inherit}
 button{
@@ -33,7 +34,7 @@ input[type=date],select{
 input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:var(--accent);flex-shrink:0}
 label{display:block;font-weight:600;margin:10px 0 4px}
 @media (pointer:coarse){
-  button,input[type=date],select{min-height:48px}
+  button,.bar-link,input[type=date],select{min-height:48px}
 }
 .stats-bar{
   position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
@@ -42,6 +43,11 @@ label{display:block;font-weight:600;margin:10px 0 4px}
 }
 .stats-bar h1{font-size:1.3rem;margin:0}
 .back-link{color:var(--accent);font-weight:700;text-decoration:none;padding:8px 0}
+.bar-link{
+  display:grid;place-items:center;min-height:40px;padding:6px 12px;border-radius:8px;
+  background:var(--accent);color:var(--on-accent);font-weight:650;text-decoration:none
+}
+.bar-link.secondary{background:var(--secondary);color:var(--text)}
 .data-status{flex:1;min-width:180px;margin:0;color:var(--muted);font-size:.9rem}
 .data-status.error{color:#a32020;font-weight:650}
 .data-status.pulse{animation:status-pulse .9s ease-out}
@@ -119,6 +125,12 @@ button.icon{min-width:40px;font-size:1.3rem;line-height:1}
 @media (max-width:700px){
   .targets{grid-template-columns:minmax(0,1fr)}
   .stats-main{padding:12px}
+  /* An athlete's bar: name, then three equal keys; the status only when something is wrong */
+  .own .stats-bar{gap:8px;align-items:stretch}
+  .own .stats-bar h1{flex:1 1 100%}
+  .own .stats-bar button,.own .bar-link{flex:1}
+  .own .data-status:not(.error){display:none}
+  .own .data-status{order:1;flex:1 1 100%}
 }
 @media (orientation:portrait) and (max-width:700px){
   .rotate-hint{display:block}

@@ -18,11 +18,13 @@
  </head>
  <body>
   <header class="stats-bar">
-   <a class="back-link" href="./">← Poligono</a>
-   <h1>Statistiche tiro</h1>
+   <a class="back-link" href="./" id="back-link">← Poligono</a>
+   <h1 id="stats-title">Statistiche tiro</h1>
    <p aria-live="polite" class="data-status" id="data-status" role="status">Caricamento…</p>
    <button class="secondary" id="archive-refresh" type="button">Aggiorna dati</button>
    <button aria-controls="filters" aria-expanded="false" class="secondary filters-toggle" id="filters-toggle" type="button">Filtri</button>
+   <a class="bar-link" hidden="" href="./" id="own-record">Registra</a>
+   <a class="bar-link secondary" hidden="" href="./#menu" id="own-menu">Menu</a>
   </header>
   <p class="rotate-hint">Ruota il telefono in orizzontale per vedere i due bersagli affiancati.</p>
   <div class="stats-layout">
@@ -67,18 +69,18 @@
      <p class="field-label">Colore dei colpi</p>
      <div class="segmented" id="color-mode">
       <button aria-pressed="true" data-mode="esito" type="button">Esito</button>
-      <button aria-pressed="false" data-mode="athlete" type="button">Atleta</button>
+      <button aria-pressed="false" data-mode="athlete" id="color-athlete" type="button">Atleta</button>
       <button aria-pressed="false" data-mode="series" type="button">N. serie</button>
       <button aria-pressed="false" data-mode="wind" type="button">Vento</button>
      </div>
      <label class="check"><input checked="" id="mpi-toggle" type="checkbox"/> Mostra punto medio</label>
     </section>
-    <section>
+    <section id="athlete-section">
      <h2>Atleti</h2>
      <div class="check-list" id="athlete-list"></div>
     </section>
     <section>
-     <h2>Allenatori</h2>
+     <h2>Registrate da</h2>
      <div class="check-list" id="coach-list"></div>
     </section>
     <section>

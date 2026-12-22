@@ -32,6 +32,12 @@ Il codice non sostituisce le email esistenti. Per gli atleti nuovi conserva il c
 
 Le credenziali sono conservate nelle proprietà private del progetto Google. La vecchia proprietà `BIATHLON_COACH_KEYS`, se presente, viene migrata mantenendo le chiavi valide e l’associazione al nome. La creazione e la gestione degli allenatori non richiedono modifiche manuali alle proprietà né al codice.
 
+### Accessi degli atleti
+
+Tutti gli allenatori, non solo gli amministratori, trovano **Menu → Accessi atleti**: elenca i nomi di `Anagrafica` e permette di creare, mostrare e revocare il link di ciascuno. Le chiavi sono nelle proprietà private `BIATHLON_ATHLETE_RECORD_…`, legate all’`AtletaID`: cambiare o cancellare quell’identificativo nel foglio interrompe l’accesso. Rinominare l’atleta non lo interrompe, e la firma delle sue serie resta quella iniziale.
+
+Nel tab dei colpi le serie registrate da un atleta hanno “Nome Cognome (atleta)” nella colonna `Allenatore`, senza colonne nuove. Le righe più vecchie, senza `AtletaID`, vengono attribuite in base al nome se in `Anagrafica` non ci sono omonimi.
+
 La gestione riguarda un unico archivio e un’anagrafica comune. Non è presente la separazione per gruppi o società.
 
 ## 3. Aggiornare il deployment esistente
@@ -70,6 +76,7 @@ Su una copia del foglio e un deployment di prova:
 4. Usare una seconda chiave: deve essere impossibile scrivere con la firma della prima o cancellarne le serie.
 5. Revocare una chiave e verificare che lettura dell’anagrafica e invio siano rifiutati.
 6. Controllare il report Looker esistente, incluso il filtro sul flag Eliminato della colonna O.
-7. Aprire l’indirizzo del servizio `/exec` senza credenziali: deve restituire un errore senza anagrafica. Verificare anche il rifiuto di richieste POST senza credenziale o con credenziale errata. Se altri deployment attivi eseguono il vecchio codice privo di autenticazione, aggiornarli oppure archiviarli da **Gestisci deployment**: aggiornare un deployment non aggiorna automaticamente gli altri.
+7. Creare il link di un atleta e aprirlo in una finestra privata: devono comparire solo le sue serie. Registrarne una, verificarla nel foglio, poi revocare il link e controllare che download e invio siano rifiutati.
+8. Aprire l’indirizzo del servizio `/exec` senza credenziali: deve restituire un errore senza anagrafica. Verificare anche il rifiuto di richieste POST senza credenziale o con credenziale errata. Se altri deployment attivi eseguono il vecchio codice privo di autenticazione, aggiornarli oppure archiviarli da **Gestisci deployment**: aggiornare un deployment non aggiorna automaticamente gli altri.
 
 Il server serializza le scritture con [LockService](https://developers.google.com/apps-script/reference/lock/lock-service). Le operazioni sulle celle non sono una transazione di database: se l’esecuzione si interrompe, il client ripete le operazioni rimaste in coda e il server ne gestisce l’idempotenza.

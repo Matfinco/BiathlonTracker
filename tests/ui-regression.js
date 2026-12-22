@@ -207,6 +207,48 @@
       assert(/non ha la gestione/.test(element('admin-status').textContent));
     }finally{globalThis.fetch=oldFetch;navigator.onLine=false;}
   });
+  await test('A coach creates an athlete link and shares it from the menu',async()=>{
+    const oldFetch=globalThis.fetch,endpoint='https://script.google.com/macros/s/test/exec',requests=[];
+    Object.assign(__uiRepo.snapshot.meta,{coachName:'Coach',cloudUrl:endpoint,apiToken:'personal-coach-test-token'});
+    await __uiRepo.onchange();await flush();
+    let active=false;
+    globalThis.fetch=async(url,options)=>{
+      const request=JSON.parse(options.body);requests.push(request.action);
+      if(request.action==='athletes.create')active=true;
+      return {ok:true,json:async()=>({status:'success',protocolVersion:2,athletes:[{id:'1',name:'Atleta A',active,token:active?'personal-athlete-token':'',lastSeen:''}]})};
+    };
+    navigator.onLine=true;
+    try{
+      await element('menu-open').click();
+      assert(!element('athlete-access-open').hidden);
+      await element('athlete-access-open').click();await flush();
+      await element('athlete-access-list').querySelectorAll('button')[0].click();await flush();
+      assert(requests.join()==='athletes.list,athletes.create');
+      assert(element('share-dialog').open&&element('share-link').value.includes('#atleta='));
+      await element('share-back').click();
+      assert(element('athlete-access-dialog').open&&!element('admin-dialog').open);
+    }finally{globalThis.fetch=oldFetch;navigator.onLine=false;}
+  });
+  await test('An athlete device shows one name, statistics and no management',async()=>{
+    const m=__uiRepo.snapshot.meta;
+    m.drafts={};
+    BiathlonDomain.activateAthlete(__uiRepo.snapshot,{id:'1',name:'Atleta A'},{coachName:'Atleta A (atleta)',cloudUrl:'https://script.google.com/macros/s/test/exec',apiToken:'personal-athlete-token'});
+    await __uiRepo.onchange();await flush();
+    assert(element('athlete-select').hidden&&element('history-open').hidden&&!element('stats-open').hidden);
+    assert(element('own-name').textContent==='Atleta A');
+    await element('menu-open').click();
+    for(const id of ['menu-athletes','athlete-access-open','admin-open'])assert(element(id).hidden,id);
+    assert(!element('menu-history').hidden&&element('menu-account').textContent==='Atleta A · accesso atleta');
+    element('menu-dialog').close();
+    await tap();await element('save-button').click();await flush();
+    assert(__uiRepo.snapshot.series[0].coach==='Atleta A (atleta)');
+    assert(element('own-today').textContent==='Oggi: 1 serie, 1 colpo, 0 errori',element('own-today').textContent);
+    const session=__uiRepo.snapshot.meta.sessionId;
+    const pending=document.querySelectorAll('[data-open]').find(b=>b.dataset.open==='session-dialog').click();
+    await flush();
+    element('confirm-dialog').close('accept');await pending;await flush();
+    assert(__uiRepo.snapshot.meta.sessionId!==session&&__uiRepo.snapshot.meta.activeIds.join()==='1');
+  });
   await test('Returning after four hours asks to continue or start a new session',async()=>{
     const visible=async()=>{for(const fn of document.listeners.visibilitychange||[])await fn();await flush();};
     for(const d of document.querySelectorAll('dialog'))if(d.open)d.close('cancel');

@@ -8,11 +8,11 @@
   const HOLD=400,GRAB=26,DIRECTIONS=['N','NE','E','SE','S','SW','W','NW'];
   const directionNames={C:'calmo',N:'verso i bersagli',NE:'verso i bersagli, a destra',E:'verso destra',SE:'verso la piazzola, a destra',S:'verso la piazzola',SW:'verso la piazzola, a sinistra',W:'verso sinistra',NW:'verso i bersagli, a sinistra'};
   let holdTimer=0,lastSaved='',lastDirection='N',athletesPage=0,athletesPerPage=12,followedAthlete='';
-  let accessCandidate=null,activatingAccess=false,adminBusy=false,adminCoaches=[];
+  let accessCandidate=null,activatingAccess=false,adminBusy=false,adminCoaches=[],athleteLinks=[];
   const pendingAccessKey='biathlon-update-pending-access';
   function takeInvitation(){
     const hash=location.hash||'';
-    if(!/^#(?:accesso|gestione)=/.test(hash))return null;
+    if(!/^#(?:accesso|gestione|atleta)=/.test(hash))return null;
     // The credential fragment never needs to remain in the address bar or history.
     window.history.replaceState(null,'',location.href.split('#')[0]);
     try{return {value:D.invitation(hash),fragment:hash};}catch(error){return {error};}
@@ -30,6 +30,9 @@
   const linkInvitation=takeInvitation();
   let receivedInvitation=restoreInvitation();
   if(linkInvitation)receivedInvitation=linkInvitation;
+  // The statistics page of an athlete links straight to the menu
+  const menuWanted=location.hash==='#menu';
+  if(menuWanted)window.history.replaceState(null,'',location.href.split('#')[0]);
   const arrows={
     C:'0',N:'↑',NE:'↗',E:'→',SE:'↘',S:'↓',SW:'↙',W:'←',NW:'↖'
   };
@@ -90,6 +93,11 @@
   }
   function presentAthletes(s=state){
     return sortedRoster(s).filter(a=>s.meta.activeIds.includes(a.id));
+  }
+  // Set when this device belongs to one athlete
+  function ownAthlete(){
+    const m=state?.meta;
+    return m?.athleteId?m.roster.find(a=>a.id===m.athleteId)||{id:m.athleteId,name:''}:null;
   }
   let noticeTimer=0;
   function notify(message,error=false){
@@ -235,6 +243,7 @@
     $('wind-open').setAttribute('aria-label',windText(displayedWind));
     $('wind-open').disabled=isReview||locked;
     if(displayedWind.dir!=='C')lastDirection=displayedWind.dir;
+    renderOwn(ownAthlete());
     renderWind(displayedWind,isReview||locked||!d);
     renderAthletes();
     $('shot-count').textContent=isReview?`${values.length} colpi`:`${values.length} / ${m.shotLimit} colpi`;
@@ -296,6 +305,16 @@
     if($('history-dialog').open)renderHistory();
     if($('summary-dialog').open)renderSummary();
   }
+  // An athlete's own device: the name replaces the choice, statistics replace the history key
+  function renderOwn(own){
+    for(const id of ['own-athlete','own-card','stats-open','menu-history'])$(id).hidden=!own;
+    for(const id of ['athlete-select','athletes','history-open','menu-athletes','access-settings','access-note','history-athlete','history-athlete-label'])$(id).hidden=Boolean(own);
+    $('menu-stats').textContent=own?'Le mie statistiche':'Statistiche e bersagli';
+    if(!own)return;
+    const day=new Date().toDateString(),today=state.series.filter(s=>new Date(s.timestamp).toDateString()===day),shots=today.flatMap(s=>s.shots);
+    $('own-name').textContent=$('own-title').textContent=own.name;
+    $('own-today').textContent=today.length?`Oggi: ${today.length} serie, ${shots.length} ${shots.length===1?'colpo':'colpi'}, ${missText(shots.filter(s=>s.esito!=='Bersaglio').length)}`:'Oggi non hai ancora salvato serie.';
+  }
   function renderShots(preview){
     const r=record(),active=r||currentDraft(),values=preview||active?.shots||[],shown=r?Number($('review-slider').value):values.length;
     const picked=(editing||gesture?.held)&&!r?gesture?.held?gesture.index:selectedShot:-1,cross=[];
@@ -341,7 +360,7 @@
     const full=count>=limit,plain=count&&picked<0&&!full&&!d?.replacesId;
     $('series-status').replaceChildren(node('span',picked>=0?held?`Colpo ${picked+1}: trascinalo e rilascia`:`Colpo ${picked+1}: tocca il punto giusto sul bersaglio`
       :!d?'Aggiungi gli atleti dal Menu':d.replacesId?'Correzione: salva per sostituire l’originale'
-      :full?'Serie completa: tocca un atleta per salvarla':count?`${count} ${count===1?'colpo':'colpi'} su ${limit}, ${missText(misses)}`:'Tocca il bersaglio per segnare i colpi'));
+      :full?ownAthlete()?'Serie completa: salvala':'Serie completa: tocca un atleta per salvarla':count?`${count} ${count===1?'colpo':'colpi'} su ${limit}, ${missText(misses)}`:'Tocca il bersaglio per segnare i colpi'));
     if(plain)$('series-status').append(node('small','sposta: tieni premuto'));
   }
   function canReopen(d){
@@ -360,7 +379,7 @@
     return b;
   }
   function renderAthletes(){
-    if(!wide()||review)return;
+    if(!wide()||review||ownAthlete())return;
     const people=presentAthletes(),panel=$('athletes-panel'),gap=8,min=48;
     const rows=Math.max(3,Math.min(5,Math.floor((panel.clientHeight+gap)/(min+gap))));
     const size=athletesPerPage=(rows-1)*3,pages=Math.max(1,Math.ceil(people.length/size)),current=state.meta.currentAthleteId;
@@ -519,6 +538,7 @@
   }
   function openDialog(id){
     if(busy||confirming)return;
+    if(id==='session-dialog'&&ownAthlete())return newOwnSession();
     showEveryone(false);
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
     if(['settings-dialog','account-dialog','athletes-dialog'].includes(id))fillSettings();
@@ -584,9 +604,21 @@
       const session=state.sessions.find(s=>s.id===state.meta.sessionId);
       const when=new Date(Number(state.meta.lastActivity)).toLocaleString('it-IT',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
       const fresh=await confirmAction('Nuovo allenamento?',`L’ultima attività risale a ${when}${session?.title?` (sessione del ${session.title})`:''}. Vuoi continuare quella sessione o iniziarne una nuova?`,'Nuova sessione',{cancel:'Continua sessione',tone:'primary'});
-      if(fresh)openDialog('session-dialog');
+      if(fresh&&ownAthlete())await startOwnSession();
+      else if(fresh)openDialog('session-dialog');
       else await change(s=>D.touchSession(s));
     }finally{idleAsking=false;}
+  }
+  async function newOwnSession(){
+    if(await confirmAction('Nuova sessione','Il numero delle serie riparte da 1. Le serie già salvate restano nello storico.','Avvia sessione',{tone:'primary'}))await startOwnSession();
+  }
+  async function startOwnSession(){
+    const done=await change(s=>D.startSession(s,[s.meta.athleteId]),'Nuova sessione avviata.');
+    if(!done)return;
+    review=null;
+    editing=false;
+    $('menu-dialog').close();
+    render();
   }
   function missText(n){
     return `${n} ${n===1?'errore':'errori'}`;
@@ -594,7 +626,8 @@
   // Who is signed in and whether management is available, shown in the menu
   function renderMenu(){
     const m=state.meta,coach=Boolean(m.coachName&&m.cloudUrl&&m.apiToken);
-    $('menu-account').textContent=coach?(m.coachAdmin?`${m.coachName} · amministratore`:m.coachName):m.adminToken?'Collegamento di recupero attivo':'Nessun accesso: apri Il mio accesso';
+    $('athlete-access-open').hidden=Boolean(m.athleteId)||!adminConfig();
+    $('menu-account').textContent=m.athleteId?`${ownAthlete().name} · accesso atleta`:coach?(m.coachAdmin?`${m.coachName} · amministratore`:m.coachName):m.adminToken?'Collegamento di recupero attivo':'Nessun accesso: apri Il mio accesso';
     $('admin-open').hidden=!adminEnabled();
   }
   function fillSettings(){
@@ -603,16 +636,26 @@
     const coach=Boolean(m.coachName&&m.cloudUrl&&m.apiToken);
     $('access-status').textContent=coach?(m.coachAdmin?`${m.coachName} · amministratore`:m.coachName):m.adminToken?'Amministratore':'Nessun allenatore';
     $('access-help').textContent=coach?(m.coachAdmin?'Accesso allenatore con gestione degli allenatori.':'Accesso allenatore configurato su questo dispositivo.'):m.adminToken?'Per registrare, scegli il tuo nome in Gestisci allenatori → Usa su questo dispositivo.':'Attiva il tuo collegamento personale in Accesso e sincronizzazione.';
+    if(m.athleteId){
+      $('access-status').textContent=ownAthlete().name;
+      $('access-help').textContent='Accesso atleta: su questo dispositivo vedi e registri solo le tue serie.';
+    }
     $('connection-result').textContent='';
     renderRoster();
   }
   function offerAccess(candidate){
     if(activatingAccess)return notify('Attendi il completamento dell’attivazione.');
     accessCandidate=candidate;
-    const admin=candidate.role==='admin';
+    const admin=candidate.role==='admin',athlete=candidate.role==='athlete';
+    $('access-facts').hidden=!athlete;
     $('access-title').textContent=admin?'Abilita amministrazione':'Attiva accesso allenatore';
     $('access-description').textContent=admin?'Potrai gestire e distribuire gli accessi degli allenatori da questo dispositivo. La firma delle tue serie resta quella già configurata.':`Configura questo dispositivo per ${candidate.coachName}. Gli atleti saranno scaricati automaticamente.`;
     $('access-pending').textContent=admin?'Il collegamento amministratore va conservato soltanto da te.':state.outbox.length?`Sono presenti ${state.outbox.length} operazioni da inviare. Le serie già firmate conservano il proprio allenatore; quelle senza firma useranno ${candidate.coachName}.`:'Sessioni, serie e bozze presenti sul dispositivo saranno conservate.';
+    if(athlete){
+      $('access-title').textContent=`Ciao ${candidate.coachName}`;
+      $('access-description').textContent='Questo link è il tuo accesso personale: niente password da ricordare.';
+      $('access-pending').textContent='';
+    }
     $('access-error').hidden=true;
     openDialog('access-dialog');
   }
@@ -703,14 +746,64 @@
     }
     finally{adminBusy=false;renderAdmin();}
   }
-  function shareAccess(coach){
-    const link=D.invitationLink({coachName:coach.name,apiToken:coach.token,cloudUrl:adminConfig().cloudUrl},location.href);
-    $('share-title').textContent=`Accesso di ${coach.name}`;
-    $('share-description').textContent='Invia questo collegamento all’allenatore. Lo apre, conferma l’attivazione e trova l’app già configurata.';
-    $('share-link').value=link;
+  let shareBack='admin-dialog';
+  function shareAccess(person,role='coach'){
+    const athlete=role==='athlete';
+    shareBack=athlete?'athlete-access-dialog':'admin-dialog';
+    $('share-title').textContent=`Accesso di ${person.name}`;
+    $('share-description').textContent=athlete?'Manda questo link all’atleta. Lo apre, conferma e trova le sue statistiche. Su iPhone e iPad: prima aggiunge l’app alla schermata Home, poi incolla lì il link in Menu → Il mio accesso.':'Invia questo collegamento all’allenatore. Lo apre, conferma l’attivazione e trova l’app già configurata.';
+    $('share-note').textContent=athlete?'Chi ha questo link vede e registra le serie di questo atleta.':'Chi riceve questo collegamento può usare l’accesso dell’allenatore indicato.';
+    $('share-back').textContent=athlete?'Torna agli atleti':'Torna agli allenatori';
+    $('share-link').value=D.invitationLink({role,coachName:person.name,apiToken:person.token,cloudUrl:adminConfig().cloudUrl},location.href);
     $('share-native').hidden=typeof navigator.share!=='function';
     openDialog('share-dialog');
   }
+  // Any coach can create and revoke the athletes' links
+  function renderAthleteLinks(){
+    $('athlete-access-list').replaceChildren(...athleteLinks.map(a=>{
+      const li=node('li'),info=node('p');
+      const seen=a.lastSeen?new Date(`${a.lastSeen}T12:00:00`).toLocaleDateString('it-IT',{day:'numeric',month:'long'}):'';
+      info.append(node('strong',a.name),node('small',a.missing?'Non è più in Anagrafica: revoca il link':!a.active?'Nessun accesso':seen?`Ultimo accesso: ${seen}`:'Link creato, non ancora aperto'));
+      li.append(info);
+      if(!a.active)li.append(button('Crea link',async()=>{
+        if(!await athleteRequest('athletes.create',{id:a.id}))return;
+        const created=athleteLinks.find(x=>x.id===a.id);
+        if(created?.active)shareAccess(created,'athlete');
+      },'primary'));
+      else{
+        if(!a.missing)li.append(button('Mostra link',()=>shareAccess(a,'athlete')));
+        li.append(button('Revoca',async()=>{
+          if(await confirmAction('Revoca accesso',`Il link di ${a.name} smette di funzionare. Le serie già salvate restano e potrai creare un nuovo link.`,'Revoca'))await athleteRequest('athletes.revoke',{id:a.id});
+        },'text-button danger-text'));
+      }
+      for(const b of li.querySelectorAll('button'))b.disabled=adminBusy;
+      return li;
+    }));
+  }
+  async function athleteRequest(action,extra={}){
+    if(adminBusy)return false;
+    const status=$('athlete-access-status'),config=adminConfig();
+    if(!navigator.onLine){status.textContent='Serve una connessione per gestire i link.';return false;}
+    adminBusy=true;
+    status.textContent='Aggiornamento…';
+    renderAthleteLinks();
+    try{
+      const data=await sync.request(config,{action,...extra});
+      if(!Array.isArray(data.athletes))throw Error('Per i link degli atleti serve la nuova versione dello script Google: pubblicala da Apps Script, poi riprova.');
+      athleteLinks=data.athletes;
+      status.textContent=athleteLinks.length?`${athleteLinks.length} atleti, ${athleteLinks.filter(a=>a.active).length} con un link attivo`:'Nessun atleta in Anagrafica.';
+      return true;
+    }catch(error){
+      status.textContent=error.name==='AbortError'?'Il servizio Google non ha risposto in tempo. Riprova.':error.message;
+      return false;
+    }finally{adminBusy=false;renderAthleteLinks();}
+  }
+  $('athlete-access-open').addEventListener('click',()=>{
+    athleteLinks=[];
+    openDialog('athlete-access-dialog');
+    renderAthleteLinks();
+    return athleteRequest('athletes.list');
+  });
   $('access-form').addEventListener('submit',e=>{
     e.preventDefault();
     const value=$('access-link').value;
@@ -721,12 +814,12 @@
     e.preventDefault();
     const value=$('admin-link').value;
     $('admin-link').value='';
-    try{const invite=D.invitation(value);if(invite.role!=='admin')throw Error('Questo è un collegamento allenatore. Per gestire gli accessi serve quello amministratore.');offerAccess(invite);}catch(error){showError(error);}
+    try{const invite=D.invitation(value);if(invite.role!=='admin')throw Error('Questo è un collegamento personale. Per gestire gli accessi serve quello amministratore.');offerAccess(invite);}catch(error){showError(error);}
   });
   $('access-dialog').addEventListener('close',()=>{accessCandidate=null;});
   $('access-activate').addEventListener('click',async()=>{
     if(!accessCandidate||activatingAccess)return;
-    const candidate=accessCandidate,admin=candidate.role==='admin';
+    const candidate=accessCandidate,admin=candidate.role==='admin',athlete=candidate.role==='athlete';
     activatingAccess=true;
     $('access-activate').disabled=true;
     $('access-error').hidden=true;
@@ -736,6 +829,19 @@
       const data=await sync.request(candidate,{action:admin?'admin.list':'roster',inserts:[],deletes:[]});
       if(accessCandidate!==candidate||!$('access-dialog').open)return;
       if(admin&&!Array.isArray(data.coaches))throw Error('Aggiorna il codice Google Apps Script per abilitare la gestione.');
+      if(athlete){
+        if(!data.athlete)throw Error('Lo script Google non riconosce ancora gli atleti. Avvisa il tuo allenatore.');
+        const own=await change(s=>{
+          if(s.meta.syncLease?.until>Date.now())throw Error('Attendi la fine della sincronizzazione e riprova.');
+          D.activateAthlete(s,data.athlete,{coachName:data.coach,cloudUrl:candidate.cloudUrl,apiToken:candidate.apiToken});
+        });
+        // The reason is in the notice inside the dialog
+        if(!own)return;
+        $('access-dialog').close();
+        location.href='stats.html';
+        return;
+      }
+      if(ownAthlete()&&(admin||state.outbox.length))throw Error(admin?'Questo dispositivo è di un atleta: la gestione va attivata su quello di un allenatore.':'Ci sono serie dell’atleta da inviare. Sincronizzale prima di cambiare accesso.');
       if(!admin&&data.coach!==candidate.coachName)throw Error('La firma del collegamento non corrisponde al servizio. Chiedi un nuovo collegamento all’amministratore.');
       const roster=admin?null:D.roster(data.roster);
       const done=await change(s=>{
@@ -743,7 +849,7 @@
         else{
           if(s.meta.syncLease?.until>Date.now())throw Error('Attendi la fine della sincronizzazione e riprova.');
           if(s.outbox.length&&s.meta.cloudUrl&&s.meta.cloudUrl!==candidate.cloudUrl)throw Error('Sincronizza le serie pendenti prima di cambiare destinazione.');
-          Object.assign(s.meta,{coachName:data.coach,cloudUrl:candidate.cloudUrl,apiToken:candidate.apiToken,coachAdmin:data.admin===true});
+          Object.assign(s.meta,{coachName:data.coach,cloudUrl:candidate.cloudUrl,apiToken:candidate.apiToken,coachAdmin:data.admin===true,athleteId:''});
           D.mergeRoster(s,roster);
         }
       });
@@ -780,14 +886,14 @@
   $('share-copy').addEventListener('click',async()=>{
     try{
       if(!navigator.clipboard?.writeText)throw Error('Tieni premuto sul collegamento e scegli Copia.');
-      await navigator.clipboard.writeText($('share-link').value);notify('Collegamento copiato. Puoi incollarlo nel messaggio all’allenatore.');
+      await navigator.clipboard.writeText($('share-link').value);notify('Collegamento copiato. Puoi incollarlo in un messaggio.');
     }catch(error){$('share-link').select();showError(error);}
   });
   $('share-native').addEventListener('click',async()=>{
     try{await navigator.share({title:$('share-title').textContent,text:'Apri il collegamento e conferma per configurare Biathlon Tracker.',url:$('share-link').value});}
     catch(error){if(error.name!=='AbortError')showError(error);}
   });
-  $('share-back').addEventListener('click',()=>{openDialog('admin-dialog');renderAdmin();});
+  $('share-back').addEventListener('click',()=>{openDialog(shareBack);if(shareBack==='admin-dialog')renderAdmin();else renderAthleteLinks();});
   function accessConfig(){
     return {coachName:$('coach-name').value.trim(),cloudUrl:D.syncUrl($('cloud-url').value),apiToken:$('api-token').value.trim()};
   }
@@ -1079,7 +1185,7 @@
     }
     if(!moving&&wide()&&currentDraft()?.shots.length>=state.meta.shotLimit){
       renderShots();
-      notify('Serie già completa: salva o tocca un atleta.');
+      notify(ownAthlete()?'Serie già completa: salvala per continuare.':'Serie già completa: salva o tocca un atleta.');
       return;
     }
     // On the tablet one placement ends the move
@@ -1291,6 +1397,7 @@
   $('menu-open').addEventListener('click',()=>openDialog('menu-dialog'));
   $('sync-status').addEventListener('click',()=>openDialog('menu-dialog'));
   $('history-open').addEventListener('click',()=>openDialog('history-dialog'));
+  $('stats-open').addEventListener('click',()=>{location.href='stats.html';});
   for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('close',lockScroll);
   $('notice').addEventListener('click',()=>{$('notice').hidden=true;});
   // iOS ignores user-scalable=no, so block pinch zoom here
@@ -1490,7 +1597,7 @@
     try{
       if(await updates.start())return true;
       const checkReady=async()=>{
-        const cache=await caches.open('biathlon-field-v6-21');
+        const cache=await caches.open('biathlon-field-v6-22');
         $('offline-ready').textContent=await cache.match(new URL('index.html',location.href).href)?'App pronta per la riapertura senza connessione.':'Preparazione offline in corso. Attendi il completamento prima di disconnetterti.';
       };
       await checkReady();
@@ -1548,6 +1655,16 @@
       $('startup-message').textContent=error.message;
     }
   });
+  // An athlete finds the statistics at launch, unless a series is still open
+  function startsOnStatistics(){
+    let launched=true;
+    try{
+      launched=Boolean(sessionStorage.getItem('biathlon-launched'));
+      sessionStorage.setItem('biathlon-launched','1');
+    }catch(error){}
+    // In a Safari tab the warning about its storage comes first
+    return !launched&&Boolean(ownAthlete())&&!receivedInvitation&&!menuWanted&&!currentDraft()?.shots.length&&navigator.standalone!==false;
+  }
   async function init(){
     try{
       state=await repo.initialize();
@@ -1556,16 +1673,21 @@
       render();
       $('startup-message').textContent=navigator.onLine?'Verifica aggiornamenti…':'Apertura dell’app senza connessione…';
       if(await setupOffline())return;
+      if(startsOnStatistics()){
+        location.replace('stats.html');
+        return;
+      }
       $('app').inert=false;
       $('app').setAttribute('aria-busy','false');
       $('startup').hidden=true;
-      if(!state.meta.roster.length)notify('Apri Menu → Atleti per aggiungerli o scaricarli da Google.');
+      if(!state.meta.roster.length&&!receivedInvitation)notify('Apri Menu → Atleti per aggiungerli o scaricarli da Google. Se hai ricevuto un link personale, incollalo in Menu → Il mio accesso.');
       // iOS Safari tab (not the Home Screen app): its data is erased after 7 days without visits
       if(navigator.standalone===false)notify('Stai usando l’app in Safari: accessi e dati possono essere cancellati dopo 7 giorni senza utilizzo. Usa l’icona sulla schermata Home (Condividi → Aggiungi alla schermata Home) e attiva lì il tuo accesso.',true);
       if(receivedInvitation){
         if(receivedInvitation.error)showError(receivedInvitation.error);else offerAccess(receivedInvitation.value);
         receivedInvitation=null;
       }
+      if(menuWanted)openDialog('menu-dialog');
       sync.schedule();
       checkIdleSession().catch(showError);
       if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{
