@@ -177,6 +177,14 @@ FixtureElement.prototype.matches=function(s){
   return s==='*'||originalMatches.call(this,s);
 };
 globalThis.window=globalThis;
+// Tablet landscape is switched on by the tests that need it
+globalThis.__uiWide=false;
+globalThis.matchMedia=()=>({
+  get matches(){
+    return globalThis.__uiWide;
+  },addEventListener(){
+  }
+});
 globalThis.navigator={
   onLine:false,storage:{
     persist:async()=>false

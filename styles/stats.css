@@ -1,14 +1,14 @@
 :root{
   color-scheme:light;
-  --bg:#f4f1e8;
+  --bg:#dfe5ed;
   --surface:#fff;
-  --text:#161c20;
-  --muted:#4d585e;
-  --line:#c9cecd;
-  --accent:#004b80;
+  --text:#0f1620;
+  --muted:#465263;
+  --line:#c6cfdb;
+  --accent:#0a4fd0;
   --on-accent:#fff;
-  --secondary:#e1e6e5;
-  --focus:#e78200;
+  --secondary:#e8edf3;
+  --focus:#1a85ff;
   --period-a:#1e9bff;
   --period-b:#ff9f1a;
   font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
