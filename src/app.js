@@ -2,6 +2,12 @@
   'use strict';
   const D=BiathlonDomain, repo=new BiathlonRepository(), $=id=>document.getElementById(id);
   let state=null,busy=false,review=null,editing=false,selectedShot=0,locked=false,gesture=null,windChoice=null,windTarget=null,wakeLock=null,wakeWanted=false,lastSyncError='',confirming=false;
+  // Same condition as the tablet landscape block in app.css
+  const wideQuery=window.matchMedia?.('(orientation:landscape) and (min-width:900px) and (min-height:620px)');
+  const wide=()=>Boolean(wideQuery?.matches);
+  const HOLD=400,GRAB=26,DIRECTIONS=['N','NE','E','SE','S','SW','W','NW'];
+  const directionNames={C:'calmo',N:'verso i bersagli',NE:'verso i bersagli, a destra',E:'verso destra',SE:'verso la piazzola, a destra',S:'verso la piazzola',SW:'verso la piazzola, a sinistra',W:'verso sinistra',NW:'verso i bersagli, a sinistra'};
+  let holdTimer=0,lastSaved='',lastDirection='N',athletesPage=0,athletesPerPage=12,followedAthlete='';
   let accessCandidate=null,activatingAccess=false,adminBusy=false,adminCoaches=[];
   const pendingAccessKey='biathlon-update-pending-access';
   function takeInvitation(){
@@ -70,6 +76,21 @@
     b.addEventListener('click',action);
     return b;
   }
+  function svgNode(tag,attrs={}){
+    const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v]of Object.entries(attrs))e.setAttribute(k,String(v));
+    return e;
+  }
+  // One order everywhere, so the coach can learn where each athlete is
+  function byName(a,b){
+    return a.name.localeCompare(b.name,'it')||(a.id<b.id?-1:1);
+  }
+  function sortedRoster(s=state){
+    return s.meta.roster.slice().sort(byName);
+  }
+  function presentAthletes(s=state){
+    return sortedRoster(s).filter(a=>s.meta.activeIds.includes(a.id));
+  }
   let noticeTimer=0;
   function notify(message,error=false){
     $('notice').textContent=message;
@@ -93,6 +114,10 @@
         block:'nearest'
       });
     }
+  }
+  // Confirmations leave at the next touch, errors only when tapped
+  function hideMessage(){
+    if(!$('notice').classList.contains('error'))$('notice').hidden=true;
   }
   function showError(error){
     notify(error.message||String(error),true);
@@ -129,7 +154,8 @@
       const saved=await repo.mutate(updater);
       state=saved.state;
       render();
-      if(message)notify(typeof message==='function'?message(saved.value):message);
+      const text=typeof message==='function'?message(saved.value):message;
+      if(text)notify(text);
       return saved;
     } catch(error){
       $('storage-status').textContent='Operazione non salvata: riprova prima di chiudere.';
@@ -156,18 +182,10 @@
     return !w||w.int===0?'calmo':`${arrows[w.dir]} ${w.int}`;
   }
   function windFlag(level){
-    // Keep the six visual references from the original field interface.
+    // Six reference poses, from hanging to fully stretched
     const angle=[90,75,60,45,25,0][level]??90;
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox','0 0 80 72');
-    svg.setAttribute('class','wind-flag');
-    svg.setAttribute('aria-hidden','true');
-    svg.setAttribute('focusable','false');
-    const pole=document.createElementNS('http://www.w3.org/2000/svg','line');
-    for(const [key,value]of Object.entries({x1:22,y1:10,x2:22,y2:64,class:'wind-flag-pole'}))pole.setAttribute(key,String(value));
-    const cloth=document.createElementNS('http://www.w3.org/2000/svg','rect');
-    for(const [key,value]of Object.entries({x:24,y:12,width:34,height:10,rx:1,transform:`rotate(${angle} 24 17)`,class:'wind-flag-cloth'}))cloth.setAttribute(key,String(value));
-    svg.append(pole,cloth);
+    const svg=svgNode('svg',{viewBox:'14 4 54 64',class:'wind-flag','aria-hidden':'true',focusable:'false'});
+    svg.append(svgNode('line',{x1:22,y1:8,x2:22,y2:64,class:'wind-flag-pole'}),svgNode('path',{d:'M23 10C33 5 42 15 62 10V25C42 30 33 20 23 25Z',transform:`rotate(${angle} 23 17)`,class:'wind-flag-cloth'}));
     return svg;
   }
   function render(){
@@ -178,8 +196,10 @@
       selectedShot=0;
       resetGesture();
     }
+    $('app').classList.toggle('mono',m.shotColor==='white');
     $('target-box').classList.toggle('mono',m.shotColor==='white');
-    const athletes=m.roster.filter(a=>m.activeIds.includes(a.id));
+    $('app').classList.toggle('reviewing',isReview);
+    const athletes=presentAthletes();
     setSelect($('athlete-select'),isReview?[{
       id:r.athleteId,name:r.athlete
     }]:(athletes.length?athletes:[{
@@ -203,7 +223,14 @@
     $('position-button').textContent=position==='T'?'T':'P';
     $('position-button').setAttribute('aria-label',`Posizione: ${position==='T'?'Terra':'Piedi'}`);
     $('position-button').disabled=isReview||locked;
-    $('series-button').textContent=`Serie ${isReview?r.series:(d?.number||1)}`;
+    $('target-box').classList.toggle('prone',position==='T');
+    for(const [id,value]of [['prone-button','T'],['standing-button','P']]){
+      $(id).setAttribute('aria-pressed',String(position===value));
+      $(id).disabled=isReview||locked;
+    }
+    const seriesNumber=String(isReview?r.series:(d?.number||1));
+    $('series-button').replaceChildren(node('span','Serie ',{class:'cell-label'}),node('b',seriesNumber));
+    $('series-button').setAttribute('aria-label',`Serie ${seriesNumber}`);
     $('series-button').disabled=isReview||locked||!d;
     const displayedWind=isReview?{
       dir:r.windDir,int:r.windInt
@@ -211,6 +238,9 @@
     $('wind-open').replaceChildren(windFlag(displayedWind.int),node('span',windShort(displayedWind)));
     $('wind-open').setAttribute('aria-label',windText(displayedWind));
     $('wind-open').disabled=isReview||locked;
+    if(displayedWind.dir!=='C')lastDirection=displayedWind.dir;
+    renderWind(displayedWind,isReview||locked||!d);
+    renderAthletes();
     $('shot-count').textContent=isReview?`${values.length} colpi`:`${values.length} / ${m.shotLimit} colpi`;
     // Biathlon counts misses, not hits
     $('hit-count').textContent=missText(values.filter(s=>s.esito!=='Bersaglio').length);
@@ -227,14 +257,20 @@
     $('entry-actions').hidden=isReview;
     $('review-actions').hidden=!isReview;
     $('clear-button').hidden=isReview;
-    $('undo-button').disabled=locked||!d?.shots.length;
+    // On the tablet the same key also leaves a picked shot alone or reopens the last series
+    const placing=wide()&&editing,reopening=canReopen(d);
+    $('undo-button').textContent=placing?'Lascia dov’è':reopening?'Riapri ultima':'Annulla colpo';
+    $('undo-button').disabled=locked||(!d?.shots.length&&!reopening);
     $('save-button').disabled=locked||!d?.shots.length;
-    $('save-button').textContent=d?.replacesId?'Salva correzione':'Salva serie';
+    const partial=wide()&&values.length&&values.length<m.shotLimit;
+    $('save-button').textContent=d?.replacesId?'Salva correzione':partial?`Salva ${values.length} ${values.length===1?'colpo':'colpi'}`:'Salva serie';
+    $('save-button').classList.toggle('primary',!wide()||(values.length>=m.shotLimit&&!placing));
     $('clear-button').disabled=locked||!d||(!d.shots.length&&!d.replacesId);
     $('clear-button').textContent=d?.replacesId?'Annulla correzione':'Svuota';
     $('lock-button').textContent=locked?'Sblocca':'Blocca';
     $('lock-button').setAttribute('aria-pressed',String(locked));
     $('touch-cover').hidden=!locked;
+    $('lock-panel').hidden=!locked;
     $('review-info').hidden=!isReview;
     $('review-slider').hidden=!isReview;
     $('review-slider-label').hidden=!isReview;
@@ -266,15 +302,206 @@
   }
   function renderShots(preview){
     const r=record(),active=r||currentDraft(),values=preview||active?.shots||[],shown=r?Number($('review-slider').value):values.length;
-    $('shots-layer').replaceChildren(...values.slice(0,shown).map((s,i)=>{
+    const picked=(editing||gesture?.held)&&!r?gesture?.held?gesture.index:selectedShot:-1,cross=[];
+    if(values[picked]){
+      // Same crosshair however the shot was picked, wider than a gloved finger
+      const x=node('i',undefined,{class:'aim-line aim-x'}),y=node('i',undefined,{class:'aim-line aim-y'});
+      x.style.top=`${values[picked].y/4.4}%`;
+      y.style.left=`${values[picked].x/4}%`;
+      cross.push(x,y);
+    }
+    $('shots-layer').replaceChildren(...cross,...values.slice(0,shown).map((s,i)=>{
       const marker=node('span',String(s.seq),{
-        class:`shot ${s.esito==='Bersaglio'?'hit':'miss'}${editing&&selectedShot===i?' selected':''}`, 'aria-hidden':'true'
+        class:`shot ${s.esito==='Bersaglio'?'hit':'miss'}${picked===i?' selected':''}`, 'aria-hidden':'true'
       });
       marker.style.left=`${s.x/4}%`;
       marker.style.top=`${s.y/4.4}%`;
       if(Math.hypot(s.x-200,s.y-220)<=180)marker.classList.add('on-dark');
       return marker;
     }));
+    if(wide()&&!r)renderPlate(values,picked);
+  }
+  // Tablet: every shot of the series with its number, tap one to move it
+  function renderPlate(values,picked){
+    const limit=state.meta.shotLimit,count=values.length,held=gesture?.held;
+    $('plate').replaceChildren(...Array.from({length:Math.max(limit,count)},(_,i)=>{
+      const s=values[i],hit=s?.esito==='Bersaglio';
+      const b=button('',()=>{
+        hideMessage();
+        editing=!(editing&&selectedShot===i);
+        selectedShot=i;
+        render();
+      },`plate-key${s?hit?' hit':' miss':''}${picked===i?' picked':''}`);
+      b.append(node('span',String(i+1),{class:'plate-mark'}));
+      b.disabled=!s||locked;
+      b.setAttribute('aria-label',s?`Sposta il colpo ${i+1}, ${hit?'centro':'errore'}`:`Colpo ${i+1} da sparare`);
+      b.setAttribute('aria-pressed',String(picked===i));
+      return b;
+    }));
+    // Longer series scroll: keep the picked or latest shot in view
+    const plate=$('plate'),key=plate.children[Math.max(0,picked>=0?picked:count-1)];
+    plate.scrollLeft=key.offsetLeft-plate.offsetLeft-(plate.clientWidth-key.offsetWidth)/2;
+    const d=currentDraft(),misses=values.filter(s=>s.esito!=='Bersaglio').length;
+    const full=count>=limit,plain=count&&picked<0&&!full&&!d?.replacesId;
+    $('series-status').replaceChildren(node('span',picked>=0?held?`Colpo ${picked+1}: trascinalo e rilascia`:`Colpo ${picked+1}: tocca il punto giusto sul bersaglio`
+      :!d?'Aggiungi gli atleti dal Menu':d.replacesId?'Correzione: salva per sostituire l’originale'
+      :full?'Serie completa: tocca un atleta per salvarla':count?`${count} ${count===1?'colpo':'colpi'} su ${limit}, ${missText(misses)}`:'Tocca il bersaglio per segnare i colpi'));
+    if(plain)$('series-status').append(node('small','sposta: tieni premuto'));
+  }
+  function canReopen(d){
+    return Boolean(wide()&&!review&&d&&!d.shots.length&&!d.replacesId&&lastSaved&&state.series.some(s=>s.id===lastSaved));
+  }
+  // Tablet athletes: three columns and a fixed last row that turns pages or opens the full list
+  function athleteKey(a){
+    const m=state.meta,b=button('',()=>chooseAthlete(a.id),'athlete-key');
+    const saved=state.series.filter(s=>s.athleteId===a.id&&s.sessionId===m.sessionId);
+    const current=a.id===m.currentAthleteId,currentKey=currentDraft()?.key;
+    const open=Object.values(m.drafts).find(d=>d.athleteId===a.id&&d.sessionId===m.sessionId&&d.shots.length&&(!current||d.key===currentKey));
+    const misses=saved.reduce((total,s)=>total+s.shots.filter(x=>x.esito!=='Bersaglio').length,0);
+    b.append(node('b',a.name),node('span',open?`${open.shots.length} ${open.shots.length===1?'colpo':'colpi'} su ${m.shotLimit}`:saved.length?`${saved.length} serie, ${misses} err.`:'0 serie'));
+    b.setAttribute('aria-pressed',String(current));
+    b.disabled=locked;
+    return b;
+  }
+  function renderAthletes(){
+    if(!wide()||review)return;
+    const people=presentAthletes(),panel=$('athletes-panel'),gap=8,min=48;
+    const rows=Math.max(3,Math.min(5,Math.floor((panel.clientHeight+gap)/(min+gap))));
+    const size=athletesPerPage=(rows-1)*3,pages=Math.max(1,Math.ceil(people.length/size)),current=state.meta.currentAthleteId;
+    // Follow the athlete only when it changes, so browsing pages is not interrupted
+    if(followedAthlete!==`${current}/${size}`){
+      followedAthlete=`${current}/${size}`;
+      athletesPage=Math.floor(Math.max(0,people.findIndex(a=>a.id===current))/size);
+    }
+    athletesPage=Math.min(athletesPage,pages-1);
+    const cells=people.slice(athletesPage*size,(athletesPage+1)*size).map(athleteKey);
+    if(people.length>=6){
+      while(cells.length<size)cells.push(node('i'));
+      const turn=(step,label,path)=>{
+        const b=button('',()=>{
+          athletesPage=(athletesPage+step+pages)%pages;
+          renderAthletes();
+        },'turn-key'),icon=svgNode('svg',{viewBox:'0 0 24 24','aria-hidden':'true'});
+        icon.append(svgNode('path',{d:path}));
+        b.append(icon);
+        b.setAttribute('aria-label',label);
+        b.disabled=locked||pages===1;
+        return b;
+      };
+      const all=button('',()=>showEveryone($('everyone').hidden),'turn-key turn-all');
+      all.append(node('b','Tutti'),node('span',`pagina ${athletesPage+1} di ${pages}`));
+      all.disabled=locked;
+      cells.push(turn(-1,'Pagina precedente','M15 4L7 12L15 20'),all,turn(1,'Pagina successiva','M9 4L17 12L9 20'));
+    }
+    $('athletes').style.gridTemplateRows=`repeat(${rows},minmax(0,1fr))`;
+    $('athletes').replaceChildren(...cells);
+    if(!$('everyone').hidden)renderEveryone();
+  }
+  function renderEveryone(){
+    const people=presentAthletes(),cells=[];
+    // Same grid and page breaks as the column
+    people.forEach((a,i)=>{
+      if(people.length>athletesPerPage&&i%athletesPerPage===0)cells.push(node('h3',`Pagina ${i/athletesPerPage+1}`));
+      cells.push(athleteKey(a));
+    });
+    $('everyone-list').replaceChildren(...cells);
+  }
+  function showEveryone(open){
+    $('everyone').hidden=!open;
+    if(open)renderEveryone();
+  }
+  // Tablet wind: one tap or slide on the rose, one tap on a flag
+  const roseParts=new Map(),flagKeys=[];
+  function buildWind(){
+    const root=svgNode('svg',{viewBox:'-103 -130 206 233',role:'group','aria-label':'Direzione del vento'});
+    const at=(radius,angle)=>`${(radius*Math.sin(angle)).toFixed(2)} ${(-radius*Math.cos(angle)).toFixed(2)}`;
+    DIRECTIONS.forEach((dir,i)=>{
+      const from=(i-.5)*Math.PI/4,to=(i+.5)*Math.PI/4,part=svgNode('g',{role:'button',tabindex:0,'aria-label':`Vento ${directionNames[dir]}`});
+      part.append(svgNode('path',{class:'sector',d:`M${at(38,from)}L${at(102,from)}A102 102 0 0 1 ${at(102,to)}L${at(38,to)}A38 38 0 0 0 ${at(38,from)}Z`}),
+        svgNode('path',{class:'arrow',d:'M0 -52V-86M-12 -74L0 -87L12 -74',transform:`rotate(${i*45})`}));
+      roseParts.set(dir,part);
+    });
+    const range=svgNode('text',{y:-110,class:'range'}),calm=svgNode('g',{role:'button',tabindex:0,'aria-label':'Vento calmo'}),label=svgNode('text',{y:7});
+    range.textContent='Bersagli';
+    label.textContent='Calmo';
+    calm.append(svgNode('circle',{r:35}),label);
+    roseParts.set('C',calm);
+    root.append(...roseParts.values(),range);
+    $('rose').replaceChildren(root);
+    let sliding=null;
+    const direction=e=>{
+      const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(root.getScreenCTM().inverse());
+      return Math.hypot(p.x,p.y)<36?'C':DIRECTIONS[(Math.round(Math.atan2(p.x,-p.y)/(Math.PI/4))+8)%8];
+    };
+    const stop=()=>{
+      if(!sliding)return;
+      sliding=null;
+      render();
+    };
+    root.addEventListener('mousedown',e=>e.preventDefault());
+    root.addEventListener('pointerdown',e=>{
+      if(sliding||e.isPrimary===false||e.button>0||locked||review||!currentDraft())return;
+      root.setPointerCapture(e.pointerId);
+      sliding={id:e.pointerId,dir:direction(e)};
+      paintRose(sliding.dir);
+    });
+    root.addEventListener('pointermove',e=>{
+      if(sliding?.id!==e.pointerId)return;
+      sliding.dir=direction(e);
+      paintRose(sliding.dir);
+    });
+    root.addEventListener('pointerup',e=>{
+      if(sliding?.id!==e.pointerId)return;
+      const dir=sliding.dir;
+      sliding=null;
+      pickDirection(dir);
+    });
+    root.addEventListener('pointercancel',stop);
+    root.addEventListener('lostpointercapture',stop);
+    for(const [dir,part]of roseParts)part.addEventListener('keydown',e=>{
+      if(e.key!=='Enter'&&e.key!==' ')return;
+      e.preventDefault();
+      pickDirection(dir);
+    });
+    for(let level=0;level<6;level++){
+      const b=button('',()=>saveWind(level?{dir:currentWindDirection(),int:level}:{dir:'C',int:0}),'flag-key');
+      b.append(windFlag(level),node('b',String(level)));
+      b.setAttribute('aria-label',`Vento ${level} su 5`);
+      flagKeys.push(b);
+    }
+    $('flags').replaceChildren(...flagKeys);
+  }
+  function currentWindDirection(){
+    const dir=currentDraft()?.wind.dir;
+    return dir&&dir!=='C'?dir:lastDirection;
+  }
+  function pickDirection(dir){
+    return saveWind(dir==='C'?{dir:'C',int:0}:{dir,int:currentDraft()?.wind.int||1});
+  }
+  async function saveWind(wind,c=context()){
+    if(!c.key||locked||review)return null;
+    const saved=await change(s=>{
+      const d=D.checkedDraft(s,c.key,c.version);
+      d.wind=wind;
+      d.version++;
+      s.meta.currentWind=wind;
+    });
+    if(!saved)render();
+    return saved;
+  }
+  function paintRose(selected){
+    for(const [dir,part]of roseParts){
+      part.setAttribute('class',dir===selected?'on':'');
+      part.setAttribute('aria-pressed',String(dir===selected));
+    }
+  }
+  function renderWind(wind,disabled){
+    paintRose(wind.int?wind.dir:'C');
+    flagKeys.forEach((b,level)=>{
+      b.setAttribute('aria-pressed',String(level===wind.int));
+      b.disabled=disabled;
+    });
+    $('rose').classList.toggle('disabled',disabled);
   }
   function renderSync(){
     const m=state.meta,count=state.outbox.length,doing=m.syncLease?.until>Date.now(),last=m.lastSync?new Date(m.lastSync).toLocaleTimeString('it-IT',{
@@ -291,6 +518,7 @@
   }
   function openDialog(id){
     if(busy||confirming)return;
+    showEveryone(false);
     for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
     if(['settings-dialog','account-dialog','athletes-dialog'].includes(id))fillSettings();
     if(id==='menu-dialog')renderMenu();
@@ -576,24 +804,37 @@
     finally{$('connection-check').disabled=false;}
   });
   function renderRoster(){
-    $('roster-list').replaceChildren(...state.meta.roster.map(a=>{
-      const li=node('li'),name=node('strong',a.name),remove=button('Rimuovi',async()=>{
+    $('roster-list').replaceChildren(...sortedRoster().map(a=>{
+      const present=state.meta.activeIds.includes(a.id);
+      const li=node('li'),name=button(a.name,()=>togglePresence(a),'presence'),remove=button('Rimuovi',async()=>{
         if(!await confirmAction('Rimuovi atleta',`Rimuovere ${a.name} dall’anagrafica locale? Le sue serie e bozze resteranno nello storico.`,'Rimuovi'))return;
         const result=await change(s=>{
           s.meta.roster=s.meta.roster.filter(x=>x.id!==a.id);
           s.meta.activeIds=s.meta.activeIds.filter(x=>x!==a.id);
-          if(s.meta.currentAthleteId===a.id)s.meta.currentAthleteId=s.meta.activeIds[0]||'';
+          if(s.meta.currentAthleteId===a.id)s.meta.currentAthleteId=presentAthletes(s)[0]?.id||'';
           D.draft(s);
         },'Atleta rimosso. Storico e bozze conservati.');
         if(result)renderRoster();
       },'text-button danger-text');
       remove.setAttribute('aria-label',`Rimuovi ${a.name}`);
+      name.setAttribute('aria-pressed',String(present));
       li.append(name,remove);
       return li;
     }));
   }
+  // Late arrivals and early leavers, without starting a new session
+  async function togglePresence(a){
+    const done=await change(s=>{
+      const m=s.meta,present=m.activeIds.includes(a.id);
+      if(present&&m.activeIds.length===1)throw Error('La sessione deve avere almeno un atleta.');
+      m.activeIds=present?m.activeIds.filter(id=>id!==a.id):[...m.activeIds,a.id];
+      if(!m.activeIds.includes(m.currentAthleteId))m.currentAthleteId=presentAthletes(s)[0].id;
+      D.draft(s);
+    });
+    if(done)renderRoster();
+  }
   function fillSession(){
-    $('session-checklist').replaceChildren(...state.meta.roster.map(a=>{
+    $('session-checklist').replaceChildren(...sortedRoster().map(a=>{
       const label=node('label'),input=node('input');
       input.type='checkbox';
       input.value=a.id;
@@ -644,7 +885,8 @@
         const result=await change(s=>D.editSeries(s,r.id),'Correzione aperta. L’originale sarà sostituito soltanto al salvataggio.');
         if(result){
           review=null;
-          editing=true;
+          // The tablet picks shots from the numbers row, without an editing mode
+          editing=!wide();
           selectedShot=0;
           $('history-dialog').close();
           render();
@@ -746,14 +988,17 @@
     };
   }
   function resetGesture(){
+    clearTimeout(holdTimer);
     gesture=null;
     $('aim-preview').hidden=true;
   }
   $('target-box').addEventListener('pointerdown',e=>{
     if(gesture){
       resetGesture();
+      renderShots();
       return;
     }
+    hideMessage();
     if(busy||locked||review||e.isPrimary===false||e.button>0)return;
     const d=currentDraft();
     if(!d){
@@ -766,25 +1011,46 @@
     if(editing){
       $('target-box').setPointerCapture(e.pointerId);
       previewAim(e);
+      return;
     }
+    const i=shotUnder(e);
+    if(i<0)return;
+    // A quick tap adds a shot here, holding picks up the existing one
+    const g=gesture;
+    $('target-box').setPointerCapture(e.pointerId);
+    holdTimer=setTimeout(()=>pickUp(g,i),HOLD);
   });
-  function previewAim(e){
-    const p=coords(e),rect=$('target-box').getBoundingClientRect(),aim=$('aim-preview');
-    aim.hidden=false;
+  function shotUnder(e){
+    const rect=$('target-box').getBoundingClientRect();
+    let best=-1,min=GRAB;
+    currentDraft().shots.forEach((s,i)=>{
+      const far=Math.hypot(rect.left+s.x/400*rect.width-e.clientX,rect.top+s.y/440*rect.height-e.clientY);
+      if(far<=min){min=far;best=i;}
+    });
+    return best;
+  }
+  function pickUp(g,i){
+    const s=currentDraft()?.shots[i],rect=$('target-box').getBoundingClientRect();
+    if(gesture!==g||g.drift||busy||!s)return;
+    // Keep the grip point, so the shot does not jump under the finger
+    Object.assign(g,{held:true,index:i,gripX:rect.left+s.x/400*rect.width-g.startX,gripY:rect.top+s.y/440*rect.height-g.startY});
+    renderShots();
+  }
+  function aimed(e,g){
+    return g?.held?{clientX:e.clientX+g.gripX,clientY:e.clientY+g.gripY}:e;
+  }
+  function previewAim(event){
+    const e=aimed(event,gesture),p=coords(e),rect=$('target-box').getBoundingClientRect(),aim=$('aim-preview');
+    // The lens helps on phones, where the finger covers more of the target
+    aim.hidden=wide();
     aim.style.left=`${Math.max(48,Math.min(rect.width-48,e.clientX-rect.left))}px`;
     aim.style.top=`${Math.max(112,e.clientY-rect.top)}px`;
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox',`${p.x-20} ${p.y-20} 40 40`);
-    const shape=(tag,attrs)=>{
-      const part=document.createElementNS('http://www.w3.org/2000/svg',tag);
-      for(const [key,value]of Object.entries(attrs))part.setAttribute(key,String(value));
-      svg.append(part);
-    };
+    const svg=svgNode('svg',{viewBox:`${p.x-20} ${p.y-20} 40 40`}),shape=(tag,attrs)=>svg.append(svgNode(tag,attrs)),prone=state.meta.currentPos==='T';
     shape('rect',{
-      x:0,y:0,width:400,height:440,fill:'#f7f7f2'
+      x:0,y:0,width:400,height:440,fill:'#f6f8fa'
     });
     shape('circle',{
-      cx:200,cy:220,r:180,fill:'#171c21'
+      cx:200,cy:220,r:180,fill:prone?'#343d47':'#000'
     });
     shape('line',{
       x1:20,y1:220,x2:380,y2:220,stroke:'#bec4c5','stroke-width':1
@@ -793,13 +1059,13 @@
       x1:200,y1:40,x2:200,y2:400,stroke:'#bec4c5','stroke-width':1
     });
     shape('circle',{
-      cx:200,cy:220,r:70.4,fill:'none',stroke:'white','stroke-width':.8
+      cx:200,cy:220,r:70.4,fill:prone?'#000':'none',stroke:'white','stroke-width':.8
     });
     for(const s of currentDraft()?.shots||[])shape('circle',{
       cx:s.x,cy:s.y,r:2,fill:s.esito==='Bersaglio'?'#2fc98b':'#ff5c5c',stroke:'white','stroke-width':.5
     });
     shape('path',{
-      d:`M ${p.x-6} ${p.y} h 12 M ${p.x} ${p.y-6} v 12`,stroke:'#ffd200','stroke-width':1
+      d:`M ${p.x-6} ${p.y} h 12 M ${p.x} ${p.y-6} v 12`,stroke:'#1a85ff','stroke-width':1.4
     });
     aim.replaceChildren(svg);
     const list=D.clone(currentDraft()?.shots||[]);
@@ -808,20 +1074,34 @@
   }
   $('target-box').addEventListener('pointermove',e=>{
     if(!gesture||gesture.pointerId!==e.pointerId)return;
-    if(Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)>20)gesture.drift=true;
+    const far=Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY);
+    if(gesture.held){
+      if(far>4)gesture.dragged=true;
+      if(gesture.dragged)previewAim(e);
+      return;
+    }
+    if(far>12)clearTimeout(holdTimer);
+    if(far>20)gesture.drift=true;
     if(gesture.editing)previewAim(e);
   });
   $('target-box').addEventListener('pointerup',async e=>{
     if(!gesture||gesture.pointerId!==e.pointerId)return;
-    const g=gesture,p=coords(e);
+    const g=gesture,p=coords(aimed(e,g)),moving=g.editing||g.held;
     resetGesture();
     if($('target-box').hasPointerCapture(e.pointerId))$('target-box').releasePointerCapture(e.pointerId);
-    if(busy||locked||review||(!g.editing&&g.drift)){
+    if(busy||locked||review||(!moving&&g.drift)||(g.held&&!g.dragged)){
       renderShots();
       return;
     }
+    if(!moving&&wide()&&currentDraft()?.shots.length>=state.meta.shotLimit){
+      renderShots();
+      notify('Serie già completa: salva o tocca un atleta.');
+      return;
+    }
+    // On the tablet one placement ends the move
+    if(wide())editing=false;
     await change(s=>{
-      if(g.editing){
+      if(moving){
         const d=D.checkedDraft(s,g.key,g.version);
         if(!d.shots[g.index])throw Error('Colpo non trovato.');
         d.shots[g.index]=D.shot(p.x,p.y,d.position,g.index+1);
@@ -837,6 +1117,36 @@
     resetGesture();
     renderShots();
   });
+  $('target-box').addEventListener('contextmenu',e=>e.preventDefault());
+  // Phones scroll over the target: keep the page still while a shot is being moved
+  $('target-box').addEventListener('touchmove',e=>{
+    if(gesture?.held||gesture?.editing)e.preventDefault();
+  },{passive:false});
+  // Tablet: a full series saves itself when the coach moves on; partial ones and corrections stay open
+  async function chooseAthlete(id){
+    const d=currentDraft(),c=context();
+    if(busy||locked||review)return;
+    const full=Boolean(d&&!d.replacesId&&d.shots.length>=state.meta.shotLimit);
+    showEveryone(false);
+    editing=false;
+    resetGesture();
+    if(id===state.meta.currentAthleteId&&!full)return render();
+    const done=await change(s=>{
+      const saved=full?D.saveSeries(s,c.key,c.version):null;
+      D.returnToLiveSession(s);
+      D.setContext(s,id,s.meta.currentMode,s.meta.currentPos);
+      return saved;
+    },savedText);
+    if(done?.value)seriesSaved(done.value);
+  }
+  function savedText(r){
+    return r?`${r.athlete} · Serie ${r.series} salvata sul dispositivo.`:'';
+  }
+  function seriesSaved(r){
+    lastSaved=r.id;
+    render();
+    sync.schedule();
+  }
   $('athlete-select').addEventListener('change',e=>{
     const value=e.target.value;
     editing=false;
@@ -871,6 +1181,8 @@
   $('position-button').addEventListener('click',()=>{
     return changeCurrentSeriesContext(state.meta.currentMode,state.meta.currentPos==='T'?'P':'T');
   });
+  $('prone-button').addEventListener('click',()=>changeCurrentSeriesContext(state.meta.currentMode,'T'));
+  $('standing-button').addEventListener('click',()=>changeCurrentSeriesContext(state.meta.currentMode,'P'));
   function clearSeriesNotice(){
     const area=$('series-dialog').querySelector('.dialog-notice');
     if(!area)return;
@@ -883,6 +1195,10 @@
   }
   $('series-number').addEventListener('input',clearSeriesNotice);
   $('series-dialog').addEventListener('close',clearSeriesNotice);
+  for(const [id,step]of [['series-minus',-1],['series-plus',1]])$(id).addEventListener('click',()=>{
+    clearSeriesNotice();
+    $('series-number').value=Math.max(1,Math.min(9999,(Number($('series-number').value)||1)+step));
+  });
   $('series-button').addEventListener('click',()=>openDialog('series-dialog'));
   $('series-form').addEventListener('submit',async e=>{
     e.preventDefault();
@@ -933,7 +1249,13 @@
     if(!handled)setEditing(!editing);
   });
   $('undo-button').addEventListener('click',()=>{
-    const c=context();
+    const c=context(),id=lastSaved;
+    if(wide()&&editing){
+      editing=false;
+      resetGesture();
+      return render();
+    }
+    if(canReopen(currentDraft()))return change(s=>D.editSeries(s,id),'Serie riaperta: correggi e salva di nuovo.');
     change(s=>{
       const d=D.checkedDraft(s,c.key,c.version);
       d.shots.pop();
@@ -960,29 +1282,26 @@
   });
   $('save-button').addEventListener('click',async()=>{
     const c=context();
-    const done=await change(s=>D.saveSeries(s,c.key,c.version),r=>`${r.athlete} · Serie ${r.series} salvata sul dispositivo.`);
+    const done=await change(s=>D.saveSeries(s,c.key,c.version),savedText);
     if(done){
       editing=false;
-      render();
-      sync.schedule();
+      seriesSaved(done.value);
     }
   });
-  $('lock-button').addEventListener('click',async()=>{
+  async function toggleLock(){
     if(locked&&!await confirmAction('Sblocca comandi','Riprendere la registrazione dei colpi?','Sblocca'))return;
     locked=!locked;
+    if(wide())editing=false;
+    showEveryone(false);
     resetGesture();
     render();
-  });
+  }
+  $('lock-button').addEventListener('click',toggleLock);
+  $('unlock-button').addEventListener('click',toggleLock);
+  $('everyone-close').addEventListener('click',()=>showEveryone(false));
   $('wind-open').addEventListener('click',openWind);
   $('wind-save').addEventListener('click',async()=>{
-    const choice=D.clone(windChoice),c=windTarget;
-    const done=await change(s=>{
-      const d=D.checkedDraft(s,c.key,c.version);
-      d.wind=choice;
-      d.version++;
-      s.meta.currentWind=choice;
-    });
-    if(done)$('wind-dialog').close();
+    if(await saveWind(D.clone(windChoice),windTarget))$('wind-dialog').close();
   });
   $('menu-open').addEventListener('click',()=>openDialog('menu-dialog'));
   $('sync-status').addEventListener('click',()=>openDialog('menu-dialog'));
@@ -1000,7 +1319,15 @@
     const observer=new ResizeObserver(measure);
     observer.observe(document.querySelector('.field-header'));
     observer.observe($('dock'));
+    new ResizeObserver(()=>{if(state)renderAthletes();}).observe($('athletes-panel'));
   }
+  wideQuery?.addEventListener?.('change',()=>{
+    editing=false;
+    resetGesture();
+    showEveryone(false);
+    if(state)render();
+  });
+  buildWind();
   document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
   document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>openDialog(b.dataset.open)));
   for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('click',e=>{
@@ -1065,7 +1392,7 @@
   });
   $('history-session').addEventListener('change',renderHistory);
   $('history-athlete').addEventListener('change',renderHistory);
-  $('review-slider').addEventListener('input',renderShots);
+  $('review-slider').addEventListener('input',()=>renderShots());
   $('review-exit').addEventListener('click',()=>{
     review=null;
     render();
@@ -1178,7 +1505,7 @@
     try{
       if(await updates.start())return true;
       const checkReady=async()=>{
-        const cache=await caches.open('biathlon-field-v6-18');
+        const cache=await caches.open('biathlon-field-v6-20');
         $('offline-ready').textContent=await cache.match(new URL('index.html',location.href).href)?'App pronta per la riapertura senza connessione.':'Preparazione offline in corso. Attendi il completamento prima di disconnetterti.';
       };
       await checkReady();

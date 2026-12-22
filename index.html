@@ -3,7 +3,7 @@
  <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" name="viewport"/>
-  <meta content="#f4f1e8" name="theme-color"/>
+  <meta content="#dfe5ed" name="theme-color"/>
   <meta content="yes" name="apple-mobile-web-app-capable"/>
   <meta content="default" name="apple-mobile-web-app-status-bar-style"/>
   <meta content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'none'" http-equiv="Content-Security-Policy"/>
@@ -29,38 +29,42 @@
   <main aria-busy="true" id="app" inert="">
    <header class="field-header">
     <div class="athlete-row">
-     <label class="sr-only" for="athlete-select">Atleta attuale</label>
      <select aria-label="Atleta attuale" id="athlete-select">
       <option>Nessun atleta</option>
      </select>
      <div class="menu-anchor">
-      <button aria-label="Apri menu" class="icon-button" id="menu-open">☰</button>
+      <button class="tool tool-menu" id="menu-open">Menu</button>
       <button aria-label="Apri stato di sincronizzazione" class="sync-status" id="sync-status" tabindex="-1">Verifica connessione…</button>
      </div>
     </div>
     <div class="context-row">
-     <button class="secondary" id="position-button">Terra</button>
-     <button class="secondary" id="series-button">Serie 1</button>
-     <label class="sr-only" for="mode-select">Tipo di allenamento</label>
-     <select aria-label="Tipo di allenamento" id="mode-select">
-      <option>Azzeramento</option>
-      <option>Tiro da fermo</option>
-      <option>i1-i2</option>
-      <option>i3</option>
-      <option>i4</option>
-      <option>i5</option>
-      <option>Gara</option>
-      <option>Altro</option>
-     </select>
-     <button class="secondary wind-button" id="wind-open">Vento</button>
+     <button id="position-button">T</button>
+     <div aria-label="Posizione" class="position-switch" role="group">
+      <button aria-pressed="true" id="prone-button">Terra</button>
+      <button aria-pressed="false" id="standing-button">Piedi</button>
+     </div>
+     <label class="mode-cell"><span class="cell-label">Tipo</span>
+      <select aria-label="Tipo di allenamento" id="mode-select">
+       <option>Azzeramento</option>
+       <option>Tiro da fermo</option>
+       <option>i1-i2</option>
+       <option>i3</option>
+       <option>i4</option>
+       <option>i5</option>
+       <option>Gara</option>
+       <option>Altro</option>
+      </select>
+     </label>
+     <button aria-label="Serie 1" id="series-button">Serie 1</button>
+     <button class="wind-button" id="wind-open">Vento</button>
     </div>
    </header>
    <section aria-label="Registrazione dei colpi" class="target-section">
-    <div aria-label="Bersaglio. Tocca per inserire un colpo." class="target-box" id="target-box" role="group">
+    <div aria-label="Bersaglio. Tocca per inserire un colpo, tieni premuto un colpo per spostarlo." class="target-box" id="target-box" role="group">
      <div aria-hidden="true" class="target-center">
+      <div class="prone-ring"></div>
       <div class="cross horizontal"></div>
       <div class="cross vertical"></div>
-      <div class="prone-ring"></div>
       <div class="center-dot"></div>
      </div>
      <div id="shots-layer"></div>
@@ -72,22 +76,42 @@
       <span>Usa “Sblocca” nella barra in basso.</span>
      </div>
     </div>
+    <div aria-labelledby="everyone-title" class="everyone" hidden="" id="everyone" role="dialog">
+     <div class="everyone-heading">
+      <h2 id="everyone-title">Tutti gli atleti</h2>
+      <button id="everyone-close">Chiudi</button>
+     </div>
+     <div class="everyone-list" id="everyone-list"></div>
+    </div>
    </section>
    <section aria-label="Comandi della serie" class="field-controls">
-    <p aria-live="polite" class="storage-status" id="storage-status" role="status">Apertura archivio locale…</p>
-    <p aria-live="polite" class="notice" hidden="" id="notice" role="status"></p>
+    <div class="messages">
+     <p aria-live="polite" class="storage-status" id="storage-status" role="status">Apertura archivio locale…</p>
+     <p aria-live="polite" class="notice" hidden="" id="notice" role="status"></p>
+    </div>
+    <div class="athletes-panel" id="athletes-panel">
+     <div aria-label="Atleta" class="athletes" id="athletes" role="group"></div>
+    </div>
+    <div aria-label="Vento" class="wind-inline" id="wind-inline" role="group">
+     <div class="rose" id="rose"></div>
+     <div class="flags" id="flags"></div>
+    </div>
+    <div class="shots-bar" id="shots-bar">
+     <p aria-live="polite" class="series-status" id="series-status" role="status"></p>
+     <div aria-label="Colpi della serie. Tocca un numero per spostarlo." class="plate" id="plate" role="group"></div>
+    </div>
     <div class="dock" id="dock">
      <p class="helper edit-help" hidden="" id="edit-help">Scegli il numero del colpo, poi tocca il punto corretto o trascinalo.</p>
      <div aria-label="Seleziona un colpo da modificare" class="shot-picker" hidden="" id="shot-picker"></div>
      <div class="tool-row" id="tool-row">
-      <button aria-pressed="false" class="secondary tool tool-edit edit-button" id="edit-button">Modifica</button>
-      <button class="secondary tool tool-history" id="history-open">Storico</button>
-      <button aria-pressed="false" class="secondary tool tool-lock" id="lock-button">Blocca</button>
-      <button class="secondary tool tool-clear" id="clear-button">Svuota</button>
+      <button aria-pressed="false" class="tool tool-edit edit-button" id="edit-button">Modifica</button>
+      <button class="tool tool-history" id="history-open">Storico</button>
+      <button aria-pressed="false" class="tool tool-lock" id="lock-button">Blocca</button>
+      <button class="tool tool-clear" id="clear-button">Svuota</button>
      </div>
      <div class="primary-actions" id="entry-actions">
-      <button class="secondary" id="undo-button">Annulla colpo</button>
-      <button class="primary" id="save-button">Salva serie</button>
+      <button id="undo-button">Annulla colpo</button>
+      <button id="save-button">Salva serie</button>
      </div>
      <div class="review-info" hidden="" id="review-info"></div>
      <label class="helper" for="review-slider" hidden="" id="review-slider-label">Mostra i colpi in ordine</label>
@@ -95,6 +119,10 @@
      <div class="primary-actions" hidden="" id="review-actions">
       <button class="primary" id="review-exit">Torna all’allenamento</button>
      </div>
+    </div>
+    <div class="lock-panel" hidden="" id="lock-panel">
+     <strong>Comandi bloccati</strong>
+     <button class="primary" id="unlock-button">Sblocca</button>
     </div>
    </section>
   </main>
@@ -117,50 +145,39 @@
     <h2 id="menu-title">
      Menu
     </h2>
-    <button aria-label="Chiudi menu" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi menu" class="secondary" data-close="">Chiudi</button>
    </div>
-   <div class="dialog-content menu-grid">
-    <button hidden="" id="update-button">
-     Aggiornamento disponibile
-    </button>
-    <h3 class="menu-group">Allenamento</h3>
-    <button data-open="session-dialog">
-     Nuova sessione
-    </button>
-    <button data-open="athletes-dialog">
-     Atleti
-    </button>
-    <button data-open="summary-dialog">
-     Riepilogo
-    </button>
-    <a class="button-link" href="stats.html">
-     Statistiche e bersagli
-    </a>
-    <h3 class="menu-group">Account</h3>
-    <p class="menu-account" id="menu-account"></p>
-    <button id="sync-now">
-     Sincronizza adesso
-    </button>
-    <p class="helper" id="menu-sync-info">
-    </p>
-    <button hidden="" id="admin-open">
-     Gestisci allenatori
-    </button>
-    <button data-open="account-dialog">
-     Il mio accesso
-    </button>
-    <h3 class="menu-group">Dispositivo</h3>
-    <button aria-pressed="false" id="wake-button">
-     Mantieni schermo acceso
-    </button>
-    <button data-open="settings-dialog">
-     Impostazioni
-    </button>
-    <p class="helper" id="offline-ready">
-     Preparazione dell’uso senza connessione…
-    </p>
+   <div class="dialog-content">
+    <button class="primary" hidden="" id="update-button">Aggiornamento disponibile</button>
+    <div class="menu-groups">
+     <section>
+      <h3>Allenamento</h3>
+      <div class="rows">
+       <button data-open="session-dialog">Nuova sessione</button>
+       <button data-open="athletes-dialog">Atleti</button>
+       <button data-open="summary-dialog">Riepilogo</button>
+       <a href="stats.html">Statistiche e bersagli</a>
+      </div>
+     </section>
+     <section>
+      <h3>Account</h3>
+      <div class="rows">
+       <button id="sync-now">Sincronizza adesso</button>
+       <button data-open="account-dialog">Il mio accesso</button>
+       <button hidden="" id="admin-open">Gestisci allenatori</button>
+      </div>
+      <p class="helper" id="menu-account"></p>
+      <p class="helper" id="menu-sync-info"></p>
+     </section>
+     <section class="whole">
+      <h3>Dispositivo</h3>
+      <div class="rows pair">
+       <button aria-pressed="false" id="wake-button">Mantieni schermo acceso</button>
+       <button data-open="settings-dialog">Impostazioni</button>
+      </div>
+      <p class="helper" id="offline-ready">Preparazione dell’uso senza connessione…</p>
+     </section>
+    </div>
    </div>
   </dialog>
   <dialog aria-labelledby="athletes-title" id="athletes-dialog">
@@ -168,12 +185,10 @@
     <h2 id="athletes-title">
      Atleti
     </h2>
-    <button aria-label="Chiudi atleti" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi atleti" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
-    <p class="helper">Elenco salvato su questo dispositivo, disponibile anche offline.</p>
+    <p class="helper">Tocca un nome per metterlo o toglierlo dalla sessione. L’elenco resta su questo dispositivo, anche offline.</p>
     <form class="add-athlete" id="athlete-form">
      <label class="sr-only" for="new-athlete">Nome del nuovo atleta</label>
      <input id="new-athlete" maxlength="120" placeholder="Nome e cognome" required="" type="text"/>
@@ -188,9 +203,7 @@
     <h2 id="account-title">
      Il mio accesso
     </h2>
-    <button aria-label="Chiudi accesso" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi accesso" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <section class="coach-identity" aria-labelledby="access-status">
@@ -226,9 +239,7 @@
     <h2 id="settings-title">
      Impostazioni
     </h2>
-    <button aria-label="Chiudi impostazioni" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi impostazioni" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <h3>Preferenze</h3>
@@ -276,9 +287,7 @@
     <h2 id="session-title">
      Nuova sessione
     </h2>
-    <button aria-label="Chiudi nuova sessione" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi nuova sessione" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <p>
@@ -296,9 +305,7 @@
     <h2 id="wind-title">
      Condizioni del vento
     </h2>
-    <button aria-label="Annulla modifica del vento" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Annulla modifica del vento" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <p class="helper">
@@ -328,16 +335,18 @@
     <h2 id="series-title">
      Numero della serie
     </h2>
-    <button aria-label="Chiudi numero serie" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi numero serie" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <form id="series-form">
      <label for="series-number">
       Numero
      </label>
-     <input id="series-number" inputmode="numeric" max="9999" min="1" required="" step="1" type="number"/>
+     <div class="stepper">
+      <button aria-label="Diminuisci" class="secondary" id="series-minus" type="button">−</button>
+      <input id="series-number" inputmode="numeric" max="9999" min="1" required="" step="1" type="number"/>
+      <button aria-label="Aumenta" class="secondary" id="series-plus" type="button">+</button>
+     </div>
      <p class="helper">
       Per correggere una serie già salvata, aprila dallo storico e scegli “Modifica”. L’originale resta conservato fino al nuovo salvataggio.
      </p>
@@ -352,9 +361,7 @@
     <h2 id="history-title">
      Storico
     </h2>
-    <button aria-label="Chiudi storico" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi storico" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <label for="history-session">
@@ -381,9 +388,7 @@
     <h2 id="summary-title">
      Riepilogo locale
     </h2>
-    <button aria-label="Chiudi riepilogo" class="icon-button secondary" data-close="">
-     ×
-    </button>
+    <button aria-label="Chiudi riepilogo" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <p class="helper">
@@ -396,7 +401,7 @@
   <dialog aria-labelledby="access-title" id="access-dialog">
    <div class="dialog-heading">
     <h2 id="access-title">Attiva accesso</h2>
-    <button aria-label="Chiudi attivazione" class="icon-button secondary" data-close="">×</button>
+    <button aria-label="Chiudi attivazione" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <p id="access-description"></p>
@@ -408,7 +413,7 @@
   <dialog aria-labelledby="admin-title" id="admin-dialog">
    <div class="dialog-heading">
     <h2 id="admin-title">Gestione allenatori</h2>
-    <button aria-label="Chiudi gestione allenatori" class="icon-button secondary" data-close="">×</button>
+    <button aria-label="Chiudi gestione allenatori" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <p id="admin-status" role="status" aria-live="polite"></p>
@@ -437,7 +442,7 @@
   <dialog aria-labelledby="share-title" id="share-dialog">
    <div class="dialog-heading">
     <h2 id="share-title">Condividi accesso</h2>
-    <button aria-label="Chiudi condivisione" class="icon-button secondary" data-close="">×</button>
+    <button aria-label="Chiudi condivisione" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
     <p id="share-description"></p>

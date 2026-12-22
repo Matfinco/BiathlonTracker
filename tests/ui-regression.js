@@ -502,8 +502,8 @@
     assert(levels.length===6);
     assert(levels.map(b=>b.dataset.level).join(',')==='5,4,3,2,1,0');
     assert(levels.every(b=>b.querySelector('svg')));
-    assert(levels[0].querySelector('rect').getAttribute('transform')==='rotate(0 24 17)');
-    assert(levels[5].querySelector('rect').getAttribute('transform')==='rotate(90 24 17)');
+    assert(levels[0].querySelector('path').getAttribute('transform')==='rotate(0 23 17)');
+    assert(levels[5].querySelector('path').getAttribute('transform')==='rotate(90 23 17)');
   });
   await test('UI wind choice stays a draft until confirmed and is restored after cancellation',async()=>{
     await element('wind-open').click();
@@ -515,7 +515,7 @@
     await element('wind-levels').children.find(b=>b.dataset.level==='3').click();
     await element('wind-save').click();await flush();
     assert(BiathlonDomain.draft(__uiRepo.snapshot).wind.int===3);
-    assert(element('wind-open').querySelector('rect').getAttribute('transform')==='rotate(45 24 17)');
+    assert(element('wind-open').querySelector('path').getAttribute('transform')==='rotate(45 23 17)');
   });
   await test('UI keeps the page still behind dialogs and swaps the dock while editing',async()=>{
     await element('menu-open').click();
@@ -529,6 +529,130 @@
     assert(element('edit-button').textContent==='Fine modifica');
     await element('edit-button').click();
     assert(!element('dock').classList.contains('editing'));
+  });
+  // Press and hold: the 400 ms timer is fired by hand
+  async function hold(x,y,moves=[],end='pointerup'){
+    const target=element('target-box'),at=(clientX,clientY)=>({pointerId:1,isPrimary:true,button:0,clientX,clientY});
+    await target.emit('pointerdown',at(x,y));
+    const timer=[...__timers].find(([,t])=>t.ms===400);
+    assert(timer,'Holding a shot did not start the timer');
+    __timers.delete(timer[0]);
+    timer[1].fn();
+    let last=[x,y];
+    for(last of moves)await target.emit('pointermove',at(...last));
+    await target.emit(end,at(...last));
+    await flush();
+  }
+  await test('Holding a shot drags it from the grip point, a quick tap on it adds another one',async()=>{
+    await tap(195,214.5);
+    await hold(200,220,[[240,260],[260,280]]);
+    let shots=BiathlonDomain.draft(__uiRepo.snapshot).shots;
+    assert(shots.length===1,'Moving a shot added another one');
+    assert(Math.abs(shots[0].x-255/390*400)<1e-9&&Math.abs(shots[0].y-274.5/429*440)<1e-9,'The shot jumped under the finger');
+    await hold(255,274.5);
+    assert(BiathlonDomain.draft(__uiRepo.snapshot).shots.length===1,'Holding without moving added a shot');
+    await hold(255,274.5,[[300,300]],'pointercancel');
+    assert(Math.abs(BiathlonDomain.draft(__uiRepo.snapshot).shots[0].x-255/390*400)<1e-9,'A cancelled drag moved the shot');
+    await tap(255,274.5);
+    assert(BiathlonDomain.draft(__uiRepo.snapshot).shots.length===2);
+    assert(![...__timers].some(([,t])=>t.ms===400),'The hold timer survived the tap');
+  });
+  async function tabletTest(name,fn){
+    await test(name,async()=>{
+      __uiWide=true;
+      element('athletes-panel').clientHeight=330;
+      try{
+        await __uiRepo.onchange();await flush();
+        await fn();
+      }finally{
+        __uiWide=false;
+      }
+    });
+  }
+  const keys=()=>element('athletes').children.filter(e=>e.classList.contains('athlete-key'));
+  const names=()=>keys().map(e=>e.children[0].textContent);
+  async function crowd(count){
+    const s=__uiRepo.snapshot;
+    // Stored in reverse, so the alphabetical order is really tested
+    s.meta.roster=Array.from({length:count},(_,i)=>({id:`p${i}`,name:`Atleta ${String(count-i).padStart(2,'0')}`}));
+    s.meta.activeIds=s.meta.roster.map(a=>a.id);
+    BiathlonDomain.setContext(s,`p${count-1}`,'Azzeramento','T');
+    await __uiRepo.onchange();await flush();
+  }
+  await tabletTest('Tablet athletes keep one alphabetical order and one fixed place on every page',async()=>{
+    await crowd(43);
+    const turn=()=>element('athletes').children.at(-1).click(),pages=[];
+    for(let i=0;i<4;i++){pages.push(names());await turn();}
+    assert(pages.map(p=>p.length).join()==='12,12,12,7');
+    const all=pages.flat();
+    assert(new Set(all).size===43&&all.join()===all.slice().sort().join());
+    assert(names().join()===pages[0].join(),'The last page does not lead back to the first');
+    await keys()[4].click();await flush();
+    await tap();await element('save-button').click();await flush();
+    assert(names().join()===pages[0].join(),'Recording moved the athletes');
+    await element('athletes').children.at(-2).click();
+    assert(!element('everyone').hidden);
+    const list=element('everyone-list').children;
+    assert(list.filter(e=>e.tagName==='h3').length===4);
+    assert(list.filter(e=>e.tagName==='button').map(e=>e.children[0].textContent).join()===all.join(),'The full list has another order');
+    await list.filter(e=>e.tagName==='button')[42].click();await flush();
+    assert(element('everyone').hidden&&names().join()===pages[3].join());
+    await crowd(5);
+    assert(element('athletes').children.length===5,'Paging row shown for five athletes');
+    await crowd(6);
+    assert(element('athletes').children.length===15);
+  });
+  await tabletTest('Tablet saves a full series when another athlete is tapped and can reopen it',async()=>{
+    for(let i=0;i<4;i++)await tap();
+    await keys()[1].click();await flush();
+    assert(__uiRepo.snapshot.series.length===0,'A partial series was saved');
+    await keys()[0].click();await flush();
+    await tap();await tap();
+    assert(BiathlonDomain.draft(__uiRepo.snapshot).shots.length===5,'A sixth shot was accepted');
+    __uiRepo.failNext=true;
+    await keys()[1].click();await flush();
+    assert(__uiRepo.snapshot.meta.currentAthleteId==='1'&&BiathlonDomain.draft(__uiRepo.snapshot).shots.length===5,'A failed write lost the series');
+    await keys()[1].click();await flush();
+    assert(__uiRepo.snapshot.series.length===1&&__uiRepo.snapshot.series[0].athlete==='Atleta A');
+    assert(__uiRepo.snapshot.meta.currentAthleteId==='2'&&__uiRepo.snapshot.outbox.length===1);
+    assert(element('undo-button').textContent==='Riapri ultima');
+    await element('undo-button').click();await flush();
+    assert(BiathlonDomain.draft(__uiRepo.snapshot).replacesId===__uiRepo.snapshot.series[0].id);
+    await keys()[1].click();await flush();
+    assert(__uiRepo.snapshot.series.length===1&&__uiRepo.snapshot.outbox.length===1,'A correction was saved without asking');
+  });
+  await tabletTest('Tablet numbers pick one shot, one tap places it and Lascia dov’è leaves it alone',async()=>{
+    await tap();await tap(300,300);
+    await element('plate').children[1].click();
+    assert(element('undo-button').textContent==='Lascia dov’è');
+    assert(element('shots-layer').children.filter(e=>e.classList.contains('aim-line')).length===2);
+    await element('undo-button').click();
+    assert(element('undo-button').textContent==='Annulla colpo'&&BiathlonDomain.draft(__uiRepo.snapshot).shots.length===2);
+    await element('plate').children[1].click();
+    await tap(100,100);
+    assert(Math.abs(BiathlonDomain.draft(__uiRepo.snapshot).shots[1].x-100/390*400)<1e-9);
+    await tap(200,100);
+    assert(BiathlonDomain.draft(__uiRepo.snapshot).shots.length===3,'The target stayed in moving mode');
+  });
+  await tabletTest('Tablet wind flags save at once and calm clears the direction',async()=>{
+    await element('flags').children[3].click();await flush();
+    const wind=()=>BiathlonDomain.draft(__uiRepo.snapshot).wind;
+    assert(wind().int===3&&wind().dir!=='C');
+    await element('flags').children[0].click();await flush();
+    assert(wind().int===0&&wind().dir==='C');
+  });
+  await test('Athletes can join or leave the running session, but one always stays',async()=>{
+    const open=()=>document.querySelectorAll('[data-open]').find(b=>b.dataset.open==='athletes-dialog').click();
+    const session=__uiRepo.snapshot.meta.sessionId,toggle=async i=>{await element('roster-list').children[i].children[0].click();await flush();};
+    await tap();
+    await open();
+    await toggle(0);
+    assert(__uiRepo.snapshot.meta.activeIds.join()==='2'&&__uiRepo.snapshot.meta.currentAthleteId==='2');
+    await toggle(1);
+    assert(__uiRepo.snapshot.meta.activeIds.join()==='2','The last athlete left the session');
+    await toggle(0);
+    assert(__uiRepo.snapshot.meta.activeIds.length===2&&__uiRepo.snapshot.meta.sessionId===session);
+    assert(Object.values(__uiRepo.snapshot.meta.drafts).some(d=>d.athleteId==='1'&&d.shots.length===1),'The draft was lost');
   });
   globalThis.testDone=true;
 })().catch(error=>{

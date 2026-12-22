@@ -115,6 +115,8 @@ try:
     assert len(ids) == len(set(ids)), 'Duplicate HTML IDs'
     references = set(re.findall(r"\$\('([^']+)'\)", (ROOT / 'src/app.js').read_text()))
     assert references.issubset(ids), 'Missing UI elements: ' + str(references - set(ids))
+    worker_cache = re.search(r"CACHE='([^']+)'", (ROOT / 'sw.js').read_text()).group(1)
+    assert f"caches.open('{worker_cache}')" in (ROOT / 'src/app.js').read_text(), 'Offline check looks at another cache version'
     for name in re.findall(r"'([^']+\.(?:js|css|html|webmanifest|svg|png))'", (ROOT / 'sw.js').read_text()):
         assert (ROOT / name).is_file(), 'Missing offline asset: ' + name
     stats_html = (ROOT / 'stats.html').read_text()
