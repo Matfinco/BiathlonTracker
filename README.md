@@ -19,7 +19,7 @@ App per smartphone e tablet per registrare i colpi al poligono, conservare le se
 - Interfaccia chiara da esterno: un solo font, tre misure di testo, selezione a colore pieno con testo invertito. Marcatori colorati con forme diverse o bianco/nero. Comandi di almeno 56 pixel; gli atleti almeno 48 sui tablet più bassi.
 - Storico di tutte le sessioni, bozze da riprendere, riepilogo locale, backup JSON e ripristino. Aprire una correzione conserva la serie originale fino al nuovo salvataggio.
 - Blocco dei comandi per trasporto/pulizia e mantenimento opzionale dello schermo acceso, dove il browser lo consente.
-- Vento con le bandierine alle sei inclinazioni originali, dal livello 0 pendente al 5 disteso. Sul tablet rosa e bandierine sono sempre visibili nella colonna e basta un tocco; sul telefono si aprono dal comando Vento.
+- Vento in gradi: si trascina la bandierina lungo una scala graduata, da 0° (pendente) a 90° (tesa), a passi di 5°; a 0° il vento è calmo. Sul tablet rosa e scala sono sempre visibili nella colonna; sul telefono si aprono dal comando Vento. Le serie registrate con i vecchi livelli 0–5 restano leggibili alle inclinazioni disegnate allora: 0°, 15°, 30°, 45°, 65° e 90°.
 
 Aprire almeno una volta l’app con connessione e attendere nel Menu la conferma **“App pronta per la riapertura senza connessione”**. Poi provare la riapertura in modalità aereo. Il salvataggio locale funziona indipendentemente dalla sincronizzazione.
 
@@ -30,9 +30,10 @@ All’apertura l’app controlla gli aggiornamenti e attiva automaticamente una 
 **Menu → Statistiche e bersagli** apre `stats.html`, pensata in orizzontale per tablet e computer. Mostra i colpi sui bersagli Terra e Piedi, la percentuale, il punto medio (disco giallo con croce, scarto in mm) e la percentuale per numero di colpo.
 
 - Filtri: periodo, giornata, atleti, allenatori, tipo di allenamento, numero serie, numero colpo, esito e vento.
-- Colori per esito, atleta, numero serie o vento.
+- Vista a colpi, colorati per esito, atleta, numero serie o vento, oppure **heatmap**: più è chiara, più colpi sono finiti in quel punto. Ogni bersaglio ha la propria scala.
 - Tocco su un colpo: dettaglio della serie, colpi numerati e opzione per mostrare solo quella serie.
-- Confronto tra due periodi: A (cerchi blu) e B (quadrati arancioni), con percentuali e punti medi separati.
+- Confronto tra due periodi: A (cerchi blu) e B (quadrati arancioni), con percentuali, colpi e punti medi su righe separate. Con la heatmap i due periodi sono affiancati, A a sinistra e B a destra.
+- Vento: filtro da/a in gradi. Il dettaglio distingue i gradi registrati da quelli ricavati da un vecchio livello.
 
 I dati sono quelli di tutti gli allenatori: con un accesso verificato (allenatore o amministratore) la pagina scarica dal foglio solo le righe nuove e le conserva in `BiathlonArchiveDB`, quindi funziona anche offline. Le serie del dispositivo non ancora inviate sono incluse. Se il tab dei colpi viene riordinato a mano il download riparte da capo automaticamente. Senza un accesso verificato il download è bloccato dal server.
 
@@ -69,6 +70,7 @@ Il backup ordinario omette la chiave personale: va reinserita dopo il ripristino
 - `src/storage.js`: transazioni IndexedDB, recupero e notifiche tra schede.
 - `src/sync.js`: unico motore di invio, timeout, tentativi successivi e conferme per operazione.
 - `src/app.js`: interazioni dell’interfaccia.
+- `src/wind.js`: bandierina, scala del vento e righello dei filtri, condivisi con le statistiche.
 - `src/updates.js`: controllo degli aggiornamenti all’avvio e attivazione prima dell’uso.
 - `sw.js`, `manifest.webmanifest`, `icons/`: caricamento offline e installazione.
 - `backend/Code.gs`: script Google Apps Script, versionato insieme all’app.

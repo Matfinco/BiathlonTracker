@@ -198,11 +198,38 @@ small,.helper{font-size:var(--small);color:var(--muted)}
 #review-slider-label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .athletes-panel,.wind-inline,.shots-bar,.lock-panel{display:none}
 
-/* Wind flags */
+/* Wind flag, and the dial where the flag is the needle */
 .wind-flag{display:block;width:52px;height:auto;max-width:80%;max-height:84%;flex:none}
 .wind-flag-pole{stroke:currentColor;stroke-width:3.2;stroke-linecap:round}
-.wind-flag-cloth{fill:#e0261c}
-[aria-pressed=true]>.wind-flag .wind-flag-cloth{fill:currentColor}
+.wind-flag-cloth{fill:#d9231a}
+.tilt{--tick:#8793a3;position:relative;min-height:0;touch-action:none;cursor:pointer}
+.tilt.disabled{opacity:.6}
+.dial-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dial-face .pole{fill:none;stroke:var(--text);stroke-width:4;stroke-linecap:round}
+.dial-face .tick{fill:none;stroke:var(--tick);stroke-width:1.6}
+.dial-face .mid{stroke-width:2}
+.dial-face .main{stroke-width:2.6;stroke:var(--text)}
+.dial-face .sweep{fill:var(--soft)}
+.dial-face .needle{fill:var(--accent);stroke:var(--key);stroke-width:5;stroke-linejoin:round;paint-order:stroke}
+.tilt b{position:absolute;inset:0;border-radius:8px;pointer-events:none;outline:0}
+.tilt b:focus-visible{outline:3px solid var(--aim)}
+.tilt output{position:absolute;right:4px;bottom:2px;font-size:var(--title);line-height:1;font-weight:var(--strong);font-variant-numeric:tabular-nums}
+
+/* Wind compass */
+.rose{min-height:0;height:100%}
+.rose.disabled{opacity:.6}
+/* Browsers box SVG groups on focus: the feedback must follow the wedge instead */
+.rose svg,.rose svg *{outline:none!important}
+.rose svg{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+.rose .sector{fill:var(--soft);stroke:var(--key);stroke-width:4;stroke-linejoin:round}
+.rose circle{fill:var(--soft)}
+.rose .arrow{fill:none;stroke:var(--text);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.rose text{font-size:var(--rose);font-weight:var(--strong);text-anchor:middle;fill:var(--text)}
+.rose .range{font-weight:500;fill:var(--muted)}
+.rose .on .sector,.rose .on circle{fill:var(--accent)}
+.rose .on .arrow{stroke:var(--on-accent)}
+.rose .on text{fill:var(--on-accent)}
+.rose g:focus-visible .sector,.rose g:focus-visible circle{stroke:var(--aim)}
 
 /* Start screen */
 .startup{padding:24px;max-width:600px;margin:auto}
@@ -272,15 +299,10 @@ dialog .rows [aria-pressed=true]{background:var(--accent);color:var(--on-accent)
 .coach-status.revoked{color:var(--danger)}
 .coach-key{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 
-/* Phone wind dialog */
-.wind-panel{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:start}
-.wind-panel h3{margin-top:8px}
-.wind-levels{display:grid;gap:var(--gap)}
-.wind-level-button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:4px 12px}
-.wind-level-button .wind-flag{height:44px;width:auto}
-.compass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
-.compass button{padding:4px;font-size:var(--title)}
-.compass [aria-pressed=true],.wind-levels [aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+/* Phone wind dialog: compass above, flag below, no scrolling on a 360 x 640 screen */
+#wind-dialog{--rose:17px}
+#dialog-rose{height:min(60vw,240px)}
+#dialog-tilt{height:min(48vw,200px);max-width:290px;margin:12px auto 16px}
 
 @media(min-width:700px){
   .shot{width:40px;height:40px;border-width:3px;font-size:var(--body)}
@@ -367,25 +389,6 @@ dialog .rows [aria-pressed=true]{background:var(--accent);color:var(--on-accent)
   .everyone-list h3:first-child{margin-top:0}
 
   .wind-inline{grid-column:2/-1;grid-row:4;display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:8px;height:var(--wind);padding:8px;border-radius:var(--radius);background:var(--key);box-shadow:var(--shade)}
-  .rose{min-height:0;height:100%}
-  .rose.disabled{opacity:.6}
-  /* Browsers box SVG groups on focus: the feedback must follow the wedge instead */
-  .rose svg,.rose svg *{outline:none!important}
-  .rose svg{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
-  .rose .sector{fill:var(--soft);stroke:var(--key);stroke-width:4;stroke-linejoin:round}
-  .rose circle{fill:var(--soft)}
-  .rose .arrow{fill:none;stroke:var(--text);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
-  .rose text{font-size:var(--rose);font-weight:var(--strong);text-anchor:middle;fill:var(--text)}
-  .rose .range{font-weight:500;fill:var(--muted)}
-  .rose .on .sector,.rose .on circle{fill:var(--accent)}
-  .rose .on .arrow{stroke:var(--on-accent)}
-  .rose .on text{fill:var(--on-accent)}
-  .rose g:focus-visible .sector,.rose g:focus-visible circle{stroke:var(--aim)}
-  .flags{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:8px;min-height:0}
-  .flag-key{position:relative;display:grid;place-items:center;min-height:0;padding:0;background:var(--soft)}
-  .flag-key b{position:absolute;right:7px;bottom:6px;line-height:1}
-  .flag-key[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
-
   .shots-bar{grid-column:2/-1;grid-row:5;display:block;padding:8px 8px 6px;border-radius:var(--radius);background:var(--key);box-shadow:var(--shade)}
   .series-status{display:flex;justify-content:space-between;gap:10px;height:20px;margin:0 4px 2px;overflow:hidden;font-weight:var(--strong);line-height:20px;white-space:nowrap}
   .series-status small{font-weight:500;line-height:20px}

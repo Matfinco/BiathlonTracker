@@ -56,7 +56,7 @@ label{display:block;font-weight:600;margin:10px 0 4px}
   background:var(--surface);border-right:1px solid var(--line)
 }
 .filters section{padding:8px 0 12px;border-bottom:1px solid var(--line)}
-.filters h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:8px 0}
+.filters h2{font-size:1rem;margin:8px 0}
 .field-label{font-weight:600;margin:10px 0 4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{min-width:44px}
@@ -127,3 +127,28 @@ button.icon{min-width:40px;font-size:1.3rem;line-height:1}
   .stats-bar{position:static}
   .filters{top:0;max-height:100dvh}
 }
+
+/* Wind filter and scale */
+#wind-range{--wind-ink:var(--text);--wind-tick:#8793a3;--wind-on:var(--accent);touch-action:pan-y;margin-bottom:4px;padding-top:4px}
+.wind-flags{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;font-weight:650;font-variant-numeric:tabular-nums}
+.wind-flags>span{display:flex;align-items:center;gap:4px}
+.wind-flags svg{height:44px}
+.color-scale{width:120px;height:12px;border-radius:6px;border:1px solid rgba(0,0,0,.35)}
+.segmented+.field-label{margin-top:12px}
+.segmented button:disabled{opacity:.45;cursor:default}
+.wind-flag{display:block;overflow:visible}
+.wind-flag-pole{stroke:currentColor;stroke-width:3.2;stroke-linecap:round}
+.wind-flag-cloth{fill:#d9231a}
+/* Rule: ticks hang from a hairline, markers are thin but easy to grab anywhere */
+.rule{position:relative;height:48px;margin:0 8px;cursor:pointer;border-top:2px solid var(--wind-tick);margin-top:14px}
+.rule s{position:absolute;top:0;width:1px;height:8px;margin-left:-.5px;background:var(--wind-tick)}
+.rule .mid{height:13px}
+.rule .main{height:19px;width:2px;margin-left:-1px;background:var(--wind-ink)}
+.rule i{position:absolute;top:-4px;height:6px;background:var(--wind-on)}
+.rule b{position:absolute;top:-13px;width:4px;height:38px;margin-left:-2px;border-radius:2px;background:var(--wind-on);box-shadow:0 0 0 2px #fff}
+.rule b:focus-visible{outline:3px solid #1a85ff;outline-offset:3px}
+.target-canvas.pair{max-width:none;aspect-ratio:auto;border-radius:0;cursor:default}
+.period-line{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:center;margin-top:4px}
+.period-line b{border-radius:6px;text-align:center;color:#0f1620}
+.period-line .period-a{background:var(--period-a)}
+.period-line .period-b{background:var(--period-b)}

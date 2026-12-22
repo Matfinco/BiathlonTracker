@@ -4,18 +4,24 @@
   const S=BiathlonStats,$=id=>document.getElementById(id);
   const HIT='#22c07a',MISS='#ff4d4d',MPI='#ffd400';
   const PALETTE=['#4cc9f0','#ffb000','#f15bb5','#9b5de5','#00d4b4','#fee440','#ff6b35','#7bd389','#a0a8ff','#ff8fa3'];
-  // Calm to strong wind
-  const WIND=['#d8f0ff','#8fd0ff','#4aa3ff','#ffc94a','#ff8a30','#ff3b3b'];
+  const W=BiathlonWind;
+  // One hue, brighter as the wind grows
+  const WIND=[[58,116,196],[96,170,245],[240,248,255]];
+  function windColor(deg){
+    const t=Math.max(0,Math.min(1,deg/W.MAX))*(WIND.length-1),i=Math.min(WIND.length-2,Math.floor(t));
+    return `rgb(${WIND[i].map((v,n)=>Math.round(v+(WIND[i+1][n]-v)*(t-i))).join(',')})`;
+  }
   const PERIOD={a:'#1e9bff',b:'#ff9f1a'};
   const ARROWS={C:'',N:'↑',NE:'↗',E:'→',SE:'↘',S:'↓',SW:'↙',W:'←',NW:'↖'};
   const repo=new BiathlonRepository(),sync=new BiathlonSync(repo);
   let local=null,archive=new Map(),cursor={cursor:1,cursorId:'',tombCursor:1,updatedAt:null};
   let all=[],options={athletes:[],coaches:[],types:[],seqs:[]},selected=null,focus=false,downloading=false,frame=0;
   const excluded={athletes:new Set(),coaches:new Set(),types:new Set(),seqs:new Set()};
-  const view={from:'',to:'',fromB:'',toB:'',compare:false,number:0,esito:'all',windMin:0,windMax:5,color:'esito',mpi:true};
+  const view={from:'',to:'',fromB:'',toB:'',compare:false,number:0,esito:'all',windMin:0,windMax:W.MAX,color:'esito',mpi:true,heat:false};
   try{
     const saved=localStorage.getItem('biathlon-stats-color');
     if(['esito','athlete','series','wind'].includes(saved))view.color=saved;
+    view.heat=localStorage.getItem('biathlon-stats-heat')==='on';
     view.mpi=localStorage.getItem('biathlon-stats-mpi')!=='off';
   }catch(error){}
 
@@ -239,8 +245,9 @@
     $('compare-fields').hidden=!view.compare;
     for(const b of $('color-mode').children){
       b.setAttribute('aria-pressed',String(b.dataset.mode===view.color));
-      b.disabled=view.compare;
+      b.disabled=view.compare||view.heat;
     }
+    for(const b of $('view-mode').children)b.setAttribute('aria-pressed',String((b.dataset.view==='heat')===view.heat));
     for(const b of $('esito-mode').children)b.setAttribute('aria-pressed',String(b.dataset.esito===view.esito));
     for(const [id,from,to] of [['period-quick',view.from,view.to],['compare-quick',view.fromB,view.toB]]){
       for(const b of $(id).children){
@@ -252,8 +259,11 @@
       const select=$(id),match=from&&from===to&&Array.from(select.options).some(o=>o.value===from);
       select.value=match?from:'';
     }
-    $('wind-min').value=String(view.windMin);
-    $('wind-max').value=String(view.windMax);
+    windSlider.set([view.windMin,view.windMax]);
+    W.turn(windFrom,view.windMin);
+    W.turn(windTo,view.windMax);
+    $('wind-min').textContent=`${view.windMin}°`;
+    $('wind-max').textContent=`${view.windMax}°`;
   }
   function rebuild(){
     all=S.mergeSources(Array.from(archive.values()),local);
@@ -269,7 +279,7 @@
   function colorFor(shot,period){
     if(view.compare)return PERIOD[period];
     if(view.color==='esito')return shot.hit?HIT:MISS;
-    if(view.color==='wind')return WIND[Math.max(0,Math.min(5,Number(shot.series.windInt)||0))];
+    if(view.color==='wind')return windColor(S.tilt(shot.series));
     return PALETTE[paletteIndex(S.colorKey(shot,view.color))%PALETTE.length];
   }
   // Stable colours: the same athlete or series number keeps its colour across filters
@@ -280,35 +290,83 @@
     }
     return Math.max(0,(parseInt(key,10)||1)-1);
   }
-  function draw(canvas,groups,mpis){
+  // One hue, from dark to white
+  const HEAT=[[8,48,140],[16,92,220],[84,158,255],[176,214,255],[255,255,255]];
+  function drawHeat(c,list){
+    const d=S.density(list);
+    if(!d)return;
+    const layer=document.createElement('canvas'),image=new ImageData(d.w,d.h);
+    layer.width=d.w;
+    layer.height=d.h;
+    d.values.forEach((v,i)=>{
+      const t=v*(HEAT.length-1),n=Math.min(HEAT.length-2,Math.floor(t)),color=HEAT[n].map((x,k)=>x+(HEAT[n+1][k]-x)*(t-n));
+      image.data.set([...color,Math.min(1,Math.max(0,(v-.02)/.3))*245],i*4);
+    });
+    layer.getContext('2d').putImageData(image,0,0);
+    c.imageSmoothingQuality='high';
+    c.drawImage(layer,0,0,400,440);
+  }
+  function draw(canvas,groups,mpis,prone){
+    // Two periods get one heatmap each, side by side
+    const pair=view.heat&&groups.length>1;
+    canvas.classList.toggle('pair',pair);
     const w=canvas.clientWidth;
     if(!w)return;
-    const h=w*1.1,dpr=window.devicePixelRatio||1,k=w/400;
+    const dpr=window.devicePixelRatio||1,gap=pair?8:0,k=(pair?(w-gap)/2:w)/400,h=k*440;
     canvas.width=Math.round(w*dpr);
     canvas.height=Math.round(h*dpr);
     const c=canvas.getContext('2d');
+    canvas._points=[];
+    if(pair){
+      groups.forEach((g,i)=>{
+        c.setTransform(dpr*k,0,0,dpr*k,i*(400*k+gap)*dpr,0);
+        c.save();
+        c.beginPath();
+        c.rect(0,0,400,440);
+        c.clip();
+        drawTarget(c,k,[g],mpis.slice(i,i+1),prone);
+        c.restore();
+      });
+      return;
+    }
     c.setTransform(dpr*k,0,0,dpr*k,0,0);
-    c.fillStyle='#ecebe4';
+    canvas._points=drawTarget(c,k,groups,mpis,prone);
+  }
+  function drawTarget(c,k,groups,mpis,prone){
+    c.fillStyle='#e9edf2';
     c.fillRect(0,0,400,440);
-    c.fillStyle='#171c21';
+    // Prone counts only the black centre, standing the whole disc
+    const grey=c.createRadialGradient(200,176,0,200,176,230);
+    grey.addColorStop(0,'#3f4954');
+    grey.addColorStop(1,'#2b333c');
+    c.fillStyle=prone?grey:'#000';
     c.beginPath();
     c.arc(200,220,180,0,Math.PI*2);
     c.fill();
-    c.strokeStyle='#5d676d';
+    if(prone){
+      c.fillStyle='#000';
+      c.beginPath();
+      c.arc(200,220,70.4,0,Math.PI*2);
+      c.fill();
+    }
+    c.strokeStyle='#ffffff55';
     c.lineWidth=1/k;
     c.beginPath();
     c.moveTo(20,220);c.lineTo(380,220);
     c.moveTo(200,40);c.lineTo(200,400);
     c.stroke();
-    c.strokeStyle='#d8dcdc';
-    c.lineWidth=1.3/k;
-    c.beginPath();
-    c.arc(200,220,70.4,0,Math.PI*2);
-    c.stroke();
+    if(view.heat)drawHeat(c,groups[0].list);
+    if(prone){
+      c.strokeStyle='#fff';
+      c.lineWidth=2/k;
+      c.beginPath();
+      c.arc(200,220,70.4,0,Math.PI*2);
+      c.stroke();
+    }
     const points=[],count=groups.reduce((n,g)=>n+g.list.length,0),r=(count>800?Math.max(2.6,Math.min(4,3*k)):Math.max(3.2,Math.min(6,4.5*k)))/k;
     const faded=selected?.position&&groups.some(g=>g.list.some(s=>s.series.id===selected.id));
     // Smaller group on top, so a short period stays visible over a long one
-    for(const g of groups.slice().sort((x,y)=>y.list.length-x.list.length)){
+    if(!view.heat)for(const g of groups.slice().sort((x,y)=>y.list.length-x.list.length)){
       for(const s of g.list){
         const own=selected&&s.series.id===selected.id;
         if(focus&&!own)continue;
@@ -382,13 +440,19 @@
       }
       c.globalAlpha=1;
     }
-    canvas._points=points;
+    return points;
+  }
+  function scaleLegend(from,colors,to){
+    const li=node('li'),scale=node('span',undefined,'color-scale');
+    scale.style.background=`linear-gradient(90deg,${colors.join(',')})`;
+    li.append(node('span',from),scale,node('span',to));
+    return li;
   }
   function legendFor(list){
-    if(view.compare)return [{label:'Periodo A',color:PERIOD.a},{label:'Periodo B',color:PERIOD.b,square:true}];
+    if(view.compare)return [{label:view.heat?'Periodo A, a sinistra':'Periodo A',color:PERIOD.a},{label:view.heat?'Periodo B, a destra':'Periodo B',color:PERIOD.b,square:!view.heat}];
     return S.legend(list,view.color).map(e=>({
       label:e.label,
-      color:view.color==='esito'?(e.key==='hit'?HIT:MISS):view.color==='wind'?WIND[Number(e.key)]:PALETTE[paletteIndex(e.key)%PALETTE.length]
+      color:view.color==='esito'?(e.key==='hit'?HIT:MISS):PALETTE[paletteIndex(e.key)%PALETTE.length]
     }));
   }
   function renderBars(container,a,b){
@@ -422,24 +486,32 @@
       if(b){
         head.replaceChildren(node('small','A '),document.createTextNode(pct(a.pct)+' '),node('small','B '),document.createTextNode(pct(b.pct)));
       }else head.textContent=pct(a.pct);
-      panel.querySelector('.panel-meta').textContent=b
-        ?`A: ${a.n} colpi, ${a.series} serie, ${missText(a.n-a.hits)} · B: ${b.n} colpi, ${b.series} serie, ${missText(b.n-b.hits)}`
-        :`${a.n} colpi · ${a.series} serie · ${missText(a.n-a.hits)}`;
-      const mpiLine=panel.querySelector('.panel-mpi');
-      mpiLine.replaceChildren(node('strong','Punto medio: '),document.createTextNode(b
-        ?`A ${S.offsetText(a.mpi)||'–'} · B ${S.offsetText(b.mpi)||'–'}`
-        :(S.offsetText(a.mpi)||'nessun colpo')));
+      const metaText=x=>`${x.n} colpi · ${x.series} serie · ${missText(x.n-x.hits)}`,meanText=x=>S.offsetText(x.mpi)||'nessun colpo';
+      const meta=panel.querySelector('.panel-meta'),mpiLine=panel.querySelector('.panel-mpi');
+      if(b){
+        // One line for each period, in the same order everywhere
+        const lines=text=>[a,b].map((x,i)=>{
+          const line=node('span',undefined,'period-line');
+          line.append(node('b','AB'[i],`period-${'ab'[i]}`),node('span',text(x)));
+          return line;
+        });
+        meta.replaceChildren(...lines(metaText));
+        mpiLine.replaceChildren(node('strong','Punto medio'),...lines(meanText));
+      }else{
+        meta.textContent=metaText(a);
+        mpiLine.replaceChildren(node('strong','Punto medio: '),document.createTextNode(meanText(a)));
+      }
       const groups=[{list:ownA,period:'a',shape:'circle'}];
       if(b)groups.push({list:ownB,period:'b',shape:'square'});
       const mpis=!view.mpi?[]:b?[{point:a.mpi,label:'A',ring:PERIOD.a},{point:b.mpi,label:'B',ring:PERIOD.b}]:[{point:a.mpi}];
-      draw(panel.querySelector('canvas'),groups,mpis);
+      draw(panel.querySelector('canvas'),groups,mpis,p==='T');
       const legend=panel.querySelector('.legend');
-      legend.replaceChildren(...legendFor(ownA.concat(ownB)).map(e=>{
+      legend.replaceChildren(...(view.heat?[scaleLegend('Meno colpi',HEAT.map(v=>`rgb(${v})`),'Più colpi')]:!view.compare&&view.color==='wind'?[scaleLegend('Vento 0°',[0,30,60,90].map(windColor),'90°')]:[]),...(view.heat&&!view.compare||!view.compare&&view.color==='wind'?[]:legendFor(ownA.concat(ownB)).map(e=>{
         const li=node('li'),sw=node('span',undefined,`swatch${e.square?' square':''}`);
         sw.style.background=e.color;
         li.append(sw,node('span',e.label));
         return li;
-      }),...(view.mpi?[(()=>{
+      })),...(view.mpi?[(()=>{
         const li=node('li');
         li.append(node('span',undefined,'swatch mpi'),node('span','Punto medio'));
         return li;
@@ -453,7 +525,8 @@
     if(!selected)return;
     const s=selected,misses=s.shots.filter(x=>x.esito!=='Bersaglio').length;
     $('detail-title').textContent=`${s.athlete} · Serie ${s.series} · ${s.type}`;
-    const wind=Number(s.windInt)?`vento ${ARROWS[s.windDir]||''} ${s.windInt}/5`:'vento calmo';
+    const deg=S.tilt(s),old=!Number.isInteger(s.windDeg)&&deg?`, segnato come ${s.windInt} su 5`:'';
+    const wind=deg?`vento ${ARROWS[s.windDir]||''} ${deg}°${old}`:'vento calmo';
     $('detail-info').textContent=`${s.date?dayLabel(s.date):''} · ${s.position==='T'?'Terra':'Piedi'} · allenatore ${s.coach||'non indicato'} · ${wind} · ${missText(misses)} su ${s.shots.length}${s.source==='local'?' · non ancora sincronizzata':''}`;
     $('detail-shots').replaceChildren(...s.shots.map(x=>node('li',`${x.seq} ${x.esito==='Bersaglio'?'✓':'×'}`,x.esito==='Bersaglio'?'hit':'miss')));
     $('detail-focus').setAttribute('aria-pressed',String(focus));
@@ -461,6 +534,9 @@
   }
 
   /* Events */
+  const windFrom=W.flag(0),windTo=W.flag(W.MAX);
+  $('wind-from').prepend(windFrom);
+  $('wind-to').append(windTo);
   for(const canvas of document.querySelectorAll('.target-canvas')){
     canvas.addEventListener('click',e=>{
       const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
@@ -536,6 +612,16 @@
     try{localStorage.setItem('biathlon-stats-color',mode);}catch(error){}
     render();
   });
+  $('view-mode').addEventListener('click',e=>{
+    const mode=e.target.closest('button')?.dataset.view;
+    if(!mode)return;
+    view.heat=mode==='heat';
+    // Single series cannot be picked on the heatmap
+    selected=null;
+    focus=false;
+    try{localStorage.setItem('biathlon-stats-heat',view.heat?'on':'off');}catch(error){}
+    render();
+  });
   $('esito-mode').addEventListener('click',e=>{
     const esito=e.target.closest('button')?.dataset.esito;
     if(!esito)return;
@@ -546,21 +632,13 @@
     view.number=Number(e.target.value)||0;
     render();
   });
-  for(const id of ['wind-min','wind-max']){
-    $(id).replaceChildren(...[0,1,2,3,4,5].map(n=>{
-      const o=node('option',n?`${n}/5`:'Calmo');
-      o.value=String(n);
-      return o;
-    }));
-    $(id).addEventListener('change',()=>{
-      view.windMin=Number($('wind-min').value);
-      view.windMax=Number($('wind-max').value);
-      if(view.windMin>view.windMax)[view.windMin,view.windMax]=[view.windMax,view.windMin];
-      render();
-    });
-  }
+  const windSlider=W.range($('wind-range'),{names:['Vento minimo','Vento massimo'],oninput:([min,max])=>{
+    view.windMin=min;
+    view.windMax=max;
+    render();
+  }});
   $('filters-reset').addEventListener('click',()=>{
-    Object.assign(view,{from:'',to:'',fromB:'',toB:'',compare:false,number:0,esito:'all',windMin:0,windMax:5});
+    Object.assign(view,{from:'',to:'',fromB:'',toB:'',compare:false,number:0,esito:'all',windMin:0,windMax:W.MAX});
     for(const set of Object.values(excluded))set.clear();
     selected=null;
     focus=false;

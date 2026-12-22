@@ -90,6 +90,7 @@ try:
     parser.feed((ROOT / 'index.html').read_text())
     evaluate('globalThis.__htmlTree=' + json.dumps(parser.tree))
     evaluate((ROOT / 'tests/ui-platform.js').read_text())
+    evaluate((ROOT / 'src/wind.js').read_text())
     evaluate((ROOT / 'src/app.js').read_text())
     evaluate('globalThis.testDone=false')
     evaluate((ROOT / 'tests/ui-regression.js').read_text())

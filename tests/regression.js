@@ -567,6 +567,9 @@
     getMaxColumns(){
       return this.maxColumns;
     }
+    getLastColumn(){
+      return Math.max(0,...this.grid.map(r=>r.length));
+    }
     getMaxRows(){return this.maxRows||1000;}
     insertRowsAfter(row,count){this.maxRows=this.getMaxRows()+count;}
     insertColumnsAfter(col,n){
@@ -1158,8 +1161,8 @@
   });
   await test('Server responses carry the protocol version, also on refusals',()=>{
     server();
-    equal(post({action:'roster'}).serverVersion,3);
-    equal(post({token:'wrong-token-value',action:'archive'}).serverVersion,3);
+    equal(post({action:'roster'}).serverVersion,4);
+    equal(post({token:'wrong-token-value',action:'archive'}).serverVersion,4);
   });
   await test('Refusals keep the server version so the app can detect an outdated deployment',async()=>{
     const s=setup();
@@ -1196,7 +1199,7 @@
       statSeries({id:'2',date:'2026-11-25',coach:'Other',shots:[hit]}),
       statSeries({id:'3',athleteId:'b2',athlete:'Bea',shots:[miss]})
     ];
-    const base={from:'',to:'',athletes:null,coaches:null,types:null,seqs:null,number:0,esito:'all',windMin:0,windMax:5};
+    const base={from:'',to:'',athletes:null,coaches:null,types:null,seqs:null,number:0,esito:'all',windMin:0,windMax:90};
     equal(St.shots(list,base).length,4);
     equal(St.shots(list,{...base,from:'2026-11-21'}).length,1);
     equal(St.shots(list,{...base,athletes:new Set(['a1'])}).length,3);
@@ -1204,6 +1207,10 @@
     equal(St.shots(list,{...base,seqs:new Set([2])}).length,2);
     equal(St.shots(list,{...base,esito:'miss'}).length,2);
     equal(St.shots(list,{...base,windMin:1}).length,0);
+    // Degrees and old levels share one scale: level 2 was drawn at 30 degrees
+    const windy=[statSeries({windDir:'N',windInt:2,shots:[hit]}),statSeries({windDir:'N',windInt:2,windDeg:35,shots:[hit]})];
+    equal(St.shots(windy,{...base,windMin:30,windMax:30}).length,1);
+    equal(St.shots(windy,{...base,windMin:30,windMax:35}).length,2);
   });
   await test('Statistics compute percentage per shot number and mean point in millimetres',()=>{
     const list=[statSeries({shots:[{seq:1,x:200,y:220,esito:'Bersaglio'},{seq:2,x:236,y:184,esito:'Bersaglio'}]}),statSeries({position:'P',series:'1P',shots:[{seq:1,x:20,y:220,esito:'Errore'}]})];
@@ -1235,11 +1242,91 @@
     const onlyOld=St.mergeSources([map.get('old-1')],{meta:{roster:[{id:'roster-a',name:'Angela Frigo'}]},series:[],outbox:[]});
     equal(onlyOld[0].athleteId,'roster-a');
   });
+  await test('Wind in degrees keeps a level readable by older apps and scripts',()=>{
+    equal(D.windFrom('NE',45),{dir:'NE',int:3,deg:45});
+    equal(D.windFrom('NE',5),{dir:'NE',int:1,deg:5});
+    equal(D.windFrom('NE',90).int,5);
+    equal(D.windFrom('NE',0),{dir:'C',int:0,deg:0});
+    equal(D.windFrom('C',40),{dir:'C',int:0,deg:0});
+    for(const bad of [-5,95,12.5,NaN,'45']){
+      let refused=false;
+      try{D.windFrom('N',bad);}catch(error){refused=true;}
+      assert(refused,'accepted '+bad);
+    }
+    equal([0,1,2,3,4,5].map(level=>D.tilt(level)),[0,15,30,45,65,90]);
+    equal(D.tilt(3,50),50);
+  });
+  await test('Degrees follow a series through saving, correction and backup; old series gain none',()=>{
+    const s=setup();
+    D.draft(s).wind=D.windFrom('E',35);add(s);
+    const r=save(s);
+    equal([r.windDir,r.windInt,r.windDeg],['E',2,35]);
+    equal(D.packet(r).windDeg,35);
+    D.editSeries(s,r.id);
+    equal(D.draft(s).wind,{dir:'E',int:2,deg:35});
+    equal(save(s).windDeg,35);
+    const old=setup();
+    D.draft(old).wind={dir:'E',int:2};add(old);
+    const before=save(old);
+    equal('windDeg' in before||'windDeg' in D.packet(before),false);
+    D.editSeries(old,before.id);
+    equal('windDeg' in save(old),false);
+    equal(D.validate(D.clone(s)).series[0].windDeg,35);
+  });
+  await test('Server stores degrees under their own header and leaves the owner columns alone',()=>{
+    server();
+    const headers=[...BIATHLON_HEADERS,'EmailAtleta'];
+    sheets.Database=new Sheet('Database',[headers,['old','2026-01-01','Gara','Coach','Atleta A','T','1T',1,200,220,0,'Bersaglio','N',3,'FALSE','1','s','2026-01-01T10:00:00Z','a@example.test']]);
+    const plain=serverPacket(),p=serverPacket();
+    equal(post({inserts:[plain]}).status,'success');
+    equal(sheets.Database.grid[0].length,19);
+    p.windDir='N';p.windInt=3;p.windDeg=50;p.shots=[1,2].map(seq=>({seq,x:200,y:220}));
+    equal(post({inserts:[p]}).status,'success');
+    equal(sheets.Database.grid[0].slice(17),['Timestamp','EmailAtleta','VentoGradi']);
+    equal(sheets.Database.grid[1][18],'a@example.test');
+    for(const row of sheets.Database.grid.slice(3)){equal(row[18]??'','');equal(row[19],50);}
+    // The owner may move the column
+    for(const row of sheets.Database.grid){const [mail,deg]=[row[18]??'',row[19]??''];row[18]=deg;row[19]=mail;}
+    const {map}=archiveAll();
+    equal([map.get('old').windDeg,map.get(plain.id).windDeg,map.get(p.id).windDeg],[undefined,undefined,50]);
+    const q=serverPacket();q.windDeg=0;
+    post({inserts:[q]});
+    equal(sheets.Database.grid.at(-1)[18],0);
+    equal(archiveAll().map.get(q.id).windDeg,0);
+  });
+  await test('Server refuses degrees out of range and still accepts packets without them',()=>{
+    server();
+    for(const windDeg of [-1,91,45.5,'45']){
+      const p=serverPacket();p.windDeg=windDeg;
+      equal(post({inserts:[p]}).status,'error');
+    }
+    equal(sheets.Database.getLastRow(),1);
+    equal(post({inserts:[serverPacket()]}).status,'success');
+  });
+  await test('Statistics keep the degrees of this device when the sheet only has the level',()=>{
+    const s=setup();
+    D.draft(s).wind=D.windFrom('N',50);add(s);const local=save(s);
+    const row=over=>statSeries({id:local.id,windDir:'N',windInt:3,...over});
+    equal(St.mergeSources([row()],s)[0].windDeg,50);
+    equal(St.mergeSources([row({windDeg:45})],s)[0].windDeg,45);
+  });
+  await test('Heatmap density peaks where the shots are',()=>{
+    equal(St.density([]),null);
+    const list=Array.from({length:20},(_,i)=>({x:120+i%3,y:300+i%2})).concat({x:320,y:100}),d=St.density(list);
+    let best=0;
+    d.values.forEach((v,i)=>{if(v>d.values[best])best=i;});
+    assert(Math.abs(best%d.w*2-121)<=4&&Math.abs(Math.floor(best/d.w)*2-300)<=4);
+    equal(d.values[best],1);
+    assert(d.values[50*d.w+160]>0&&d.values[50*d.w+160]<.2);
+    // One shot on the very edge must not leave the grid
+    equal(St.density([{x:400,y:440}]).values.length,d.values.length);
+  });
   await test('Statistics colour groups and quick periods',()=>{
     const shot={hit:true,seq:1,series:statSeries({number:3,windInt:4})};
     equal(St.colorKey(shot,'esito'),'hit');
     equal(St.colorKey(shot,'series'),'3');
-    equal(St.colorKey(shot,'wind'),'4');
+    equal(St.colorKey(shot,'wind'),'65');
+    equal(St.colorKey({...shot,series:statSeries({windInt:4,windDeg:70})},'wind'),'70');
     equal(St.colorKey(shot,'athlete'),'a1');
     const now=new Date(2026,10,25,12);
     equal(St.period('today',now),{from:'2026-11-25',to:'2026-11-25'});
