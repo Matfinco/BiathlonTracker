@@ -1,7 +1,7 @@
 /** Biathlon Tracker, protocol 2. A:O stay compatible with the existing Looker source. */
 var BIATHLON_HEADERS = ['ID','Data','Tipo','Allenatore','Atleta','Posizione','Serie','Colpo','X','Y','Distanza','Esito','VentoDir','VentoInt','Eliminato','AtletaID','SessioneID','Timestamp'];
 // Raised whenever the protocol gains features: the app detects an outdated deployment
-var BIATHLON_SERVER_VERSION=3;
+var BIATHLON_SERVER_VERSION=4;
 function json_(value){
   if(value&&typeof value==='object')value.serverVersion=BIATHLON_SERVER_VERSION;
   return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
@@ -111,11 +111,11 @@ function lastDataRow_(sheet){
   for(var i=ids.length-1;i>=0;i--)if(String(ids[i][0]).trim())return i+2;
   return 1;
 }
-function writeRows_(sheet,start,rows,width){
+function writeRows_(sheet,start,rows,width,column){
   if(!rows.length)return;
   var required=start+rows.length-1;
   if(required>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),required-sheet.getMaxRows());
-  sheet.getRange(start,1,rows.length,width).setValues(rows);
+  sheet.getRange(start,column||1,rows.length,width).setValues(rows);
 }
 /* Series index: one row per series, so writes never read every shot */
 var BIATHLON_INDEX_SHEET='_BiathlonIndex',BIATHLON_INDEX_STATE='BIATHLON_INDEX_STATE';
@@ -213,8 +213,12 @@ function archive_(ss,authorized,data){
   if(cursor===1&&Number(data.cursor)>1)reset=true;
   var end=Math.min(last,cursor+BIATHLON_ARCHIVE_PAGE),rows=[];
   if(end>cursor){
-    rows=sheet.getRange(cursor+1,1,end-cursor,18).getValues().filter(function(r){return String(r[0]).trim();}).map(function(r){
-      return [String(r[0]).trim(),dayText_(r[1]),String(r[2]),String(r[3]).replace(/^'/,''),String(r[4]).replace(/^'/,''),String(r[5]),String(r[6]),Number(r[7]),Number(r[8]),Number(r[9]),String(r[11]),String(r[12]),Number(r[13])||0,String(r[14]).toUpperCase()==='TRUE',String(r[15]||''),String(r[16]||''),timeText_(r[17])];
+    var column=tiltColumn_(sheet,false),tilts=column?sheet.getRange(cursor+1,column,end-cursor,1).getValues():[];
+    rows=sheet.getRange(cursor+1,1,end-cursor,18).getValues().map(function(r,i){
+      var tilt=tilts.length?tilts[i][0]:'';
+      return r.concat([tilt===''||tilt==null?'':Number(tilt)]);
+    }).filter(function(r){return String(r[0]).trim();}).map(function(r){
+      return [String(r[0]).trim(),dayText_(r[1]),String(r[2]),String(r[3]).replace(/^'/,''),String(r[4]).replace(/^'/,''),String(r[5]),String(r[6]),Number(r[7]),Number(r[8]),Number(r[9]),String(r[11]),String(r[12]),Number(r[13])||0,String(r[14]).toUpperCase()==='TRUE',String(r[15]||''),String(r[16]||''),timeText_(r[17]),r[18]];
     });
   }
   var tomb=ss.getSheetByName('_BiathlonDeleted'),tombLast=tomb?tomb.getLastRow():1,tombCursor=Number(data.tombCursor),tombstones=[];
@@ -247,6 +251,17 @@ function database_(ss){
   }
   return sheet;
 }
+// Columns after R belong to the owner (reports, e-mail): the degrees are found by header, never by position
+var BIATHLON_TILT_HEADER='VentoGradi';
+function tiltColumn_(sheet,create){
+  var last=sheet.getLastColumn(),headers=last>18?sheet.getRange(1,19,1,last-18).getValues()[0]:[];
+  for(var i=0;i<headers.length;i++)if(String(headers[i]).trim()===BIATHLON_TILT_HEADER)return 19+i;
+  if(!create)return 0;
+  var column=Math.max(18,last)+1;
+  if(sheet.getMaxColumns()<column)sheet.insertColumnsAfter(sheet.getMaxColumns(),column-sheet.getMaxColumns());
+  sheet.getRange(1,column).setValue(BIATHLON_TILT_HEADER);
+  return column;
+}
 function roster_(ss){
   var sheet=ss.getSheetByName('Anagrafica');
   if(!sheet)throw Error('Tab Anagrafica non trovato.');
@@ -273,12 +288,12 @@ function roster_(ss){
 function normalizePacket_(input){
   if(!input||typeof input!=='object')throw Error('Serie non valida.');
   var p={
-    id:identifier_(input.id),athleteId:identifier_(input.athleteId,true),sessionId:identifier_(input.sessionId,true),athlete:str_(input.athlete,120),coach:str_(input.coach,120),type:str_(input.type,80),position:input.position,series:str_(input.series,30),timestamp:str_(input.timestamp,40),localDate:str_(input.localDate,10),windDir:str_(input.windDir,2),windInt:input.windInt
+    id:identifier_(input.id),athleteId:identifier_(input.athleteId,true),sessionId:identifier_(input.sessionId,true),athlete:str_(input.athlete,120),coach:str_(input.coach,120),type:str_(input.type,80),position:input.position,series:str_(input.series,30),timestamp:str_(input.timestamp,40),localDate:str_(input.localDate,10),windDir:str_(input.windDir,2),windInt:input.windInt,windDeg:input.windDeg==null?'':input.windDeg
   };
   if(!p.id||!p.athlete||!p.coach||!p.type||['T','P'].indexOf(p.position)<0||!/^\d+[TP]$/.test(p.series)||!Number.isFinite(Date.parse(p.timestamp)))throw Error('Metadati della serie incompleti o non validi.');
   if(!p.localDate)p.localDate=p.timestamp.split('T')[0];
   if(!/^\d{4}-\d{2}-\d{2}$/.test(p.localDate))throw Error('Data non valida.');
-  if(['C','N','NE','E','SE','S','SW','W','NW'].indexOf(p.windDir)<0||!Number.isInteger(p.windInt)||p.windInt<0||p.windInt>5)throw Error('Vento non valido.');
+  if(['C','N','NE','E','SE','S','SW','W','NW'].indexOf(p.windDir)<0||!Number.isInteger(p.windInt)||p.windInt<0||p.windInt>5||(p.windDeg!==''&&(!Number.isInteger(p.windDeg)||p.windDeg<0||p.windDeg>90)))throw Error('Vento non valido.');
   if(!Array.isArray(input.shots)||input.shots.length<1||input.shots.length>50)throw Error('Una serie deve contenere da 1 a 50 colpi.');
   var seq={
   };
@@ -371,7 +386,7 @@ function doPost(e){
       byId[a.id]=a;
       byName[a.name.toLowerCase()]=a;
     });
-    var newAthletes=[],toInsert=[],newEntries=[],start=index.lastRow+1;
+    var newAthletes=[],tilts=[],toInsert=[],newEntries=[],start=index.lastRow+1;
     packets.forEach(function(p){
       // All shots of a series are written together, so a known ID is already complete
       if(deleted[p.id]||index.byId[p.id])return;
@@ -387,10 +402,13 @@ function doPost(e){
       newEntries.push([p.id,cell_(p.coach),start+toInsert.length,p.shots.length,'FALSE']);
       p.shots.forEach(function(s){
         toInsert.push([p.id,p.localDate,cell_(p.type),cell_(p.coach),cell_(p.athlete),p.position,p.series,s.seq,s.x,s.y,s.distanza,s.esito,p.windDir,p.windInt,'FALSE',a.id,p.sessionId,p.timestamp]);
+        tilts.push([p.windDeg]);
       });
       index.byId[p.id]={id:p.id,coach:p.coach};
     });
     writeRows_(athletes.sheet,athletes.sheet.getLastRow()+1,newAthletes,4);
+    // Degrees first: without an ID beside them an interrupted request simply writes them again
+    if(tilts.some(function(t){return t[0]!=='';}))writeRows_(sheet,start,tilts,1,tiltColumn_(sheet,true));
     writeRows_(sheet,start,toInsert,18);
     // Index rows before the state property: a crash in between only causes a rebuild
     if(stale)rebuildIndex_(ss,sheet,sheetName);

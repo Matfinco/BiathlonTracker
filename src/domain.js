@@ -59,6 +59,23 @@
       dir: ['C','N','NE','E','SE','S','SW','W','NW'].includes(value.dir) ? value.dir : 'C', int: Number.isInteger(value.int) && value.int >= 0 && value.int <= 5 ? value.int : 0
     };
   }
+  // Wind strength is the tilt of the flag in degrees: 0 hangs, 90 is stretched.
+  // Older series only have a level from 0 to 5, drawn with these tilts
+  const TILTS = [0, 15, 30, 45, 65, 90];
+  const validTilt = value => Number.isInteger(value) && value >= 0 && value <= 90;
+  function tilt(level, degrees) {
+    return validTilt(degrees) ? degrees : TILTS[level] ?? 0;
+  }
+  function windFrom(dir, degrees) {
+    if (!validTilt(degrees)) throw Error('Inclinazione del vento non valida.');
+    if (!degrees || dir === 'C') return {dir:'C', int:0, deg:0};
+    // The closest level keeps older apps and sheets readable; any wind is at least 1
+    const near = TILTS.reduce((best, t, i) => Math.abs(t - degrees) < Math.abs(TILTS[best] - degrees) ? i : best, 0);
+    return {dir, int:Math.max(1, near), deg:degrees};
+  }
+  function windOf(record) {
+    return {dir:record.windDir, int:record.windInt, ...(validTilt(record.windDeg) ? {deg:record.windDeg} : {})};
+  }
   function shot(x, y, position, seq) {
     if (!finite(x) || !finite(y) || x < 0 || x > 400 || y < 0 || y > 440) throw Error('Coordinate del colpo non valide.');
     const distanza = Math.hypot(x - 200, y - 220);
@@ -181,7 +198,7 @@
   }
   function packet(record) {
     return {
-      id:record.id, sessionId:record.sessionId, athleteId:record.athleteId, type:record.type, timestamp:record.timestamp, localDate:record.localDate, coach:record.coach, athlete:record.athlete, position:record.position, series:record.series, windDir:record.windDir, windInt:record.windInt, shots:record.shots.map(s=>shot(s.x,s.y,record.position,s.seq))
+      id:record.id, sessionId:record.sessionId, athleteId:record.athleteId, type:record.type, timestamp:record.timestamp, localDate:record.localDate, coach:record.coach, athlete:record.athlete, position:record.position, series:record.series, windDir:record.windDir, windInt:record.windInt, ...(validTilt(record.windDeg)?{windDeg:record.windDeg}:{}), shots:record.shots.map(s=>shot(s.x,s.y,record.position,s.seq))
     };
   }
   function enqueue(state, kind, seriesId, payload) {
@@ -217,7 +234,7 @@
     if (existing && existing.id !== d.replacesId) throw Error('Questa serie esiste già. Aprila dallo storico per modificarla.');
     const now = new Date(),original=d.replacesId?state.series.find(r=>r.id===d.replacesId):null;
     const record = {
-      id:uid(), sessionId:d.sessionId, athleteId:a.id, athlete:a.name, coach:state.meta.coachName, type:d.mode, position:d.position, series:label, number:d.number, timestamp:original?.timestamp||now.toISOString(),localDate:original?.localDate||localDate(original?new Date(original.timestamp):now),updatedAt:now.toISOString(),windDir:d.wind.dir,windInt:d.wind.int,shots:shots(d.shots,d.position)
+      id:uid(), sessionId:d.sessionId, athleteId:a.id, athlete:a.name, coach:state.meta.coachName, type:d.mode, position:d.position, series:label, number:d.number, timestamp:original?.timestamp||now.toISOString(),localDate:original?.localDate||localDate(original?new Date(original.timestamp):now),updatedAt:now.toISOString(),windDir:d.wind.dir,windInt:d.wind.int,...(validTilt(d.wind.deg)?{windDeg:d.wind.deg}:{}),shots:shots(d.shots,d.position)
     };
     if (d.replacesId) removeSeries(state,d.replacesId);
     state.series.push(record);
@@ -254,9 +271,7 @@
     m.sessionId=record.sessionId;
     setContext(state,record.athleteId,record.type,record.position);
     m.drafts[k]={
-      key:k,sessionId:record.sessionId,athleteId:record.athleteId,athleteName:record.athlete,mode:record.type,position:record.position,number:record.number||parseInt(record.series,10)||1,wind:{
-        dir:record.windDir,int:record.windInt
-      },shots:clone(record.shots),version:0,replacesId:record.id
+      key:k,sessionId:record.sessionId,athleteId:record.athleteId,athleteName:record.athlete,mode:record.type,position:record.position,number:record.number||parseInt(record.series,10)||1,wind:windOf(record),shots:clone(record.shots),version:0,replacesId:record.id
     };
   }
   // After this pause the app asks whether a new training has started
@@ -400,6 +415,6 @@
     return s;
   }
   root.BiathlonDomain={
-    MODES,VERSION,clone,uid,id,validUrl,syncUrl,invitation,invitationLink,limit,wind,shot,shots,key,counterKey,create,roster,draft,checkedDraft,addShot,setContext,changeSeriesContext,packet,enqueue,liveSessionId,returnToLiveSession,IDLE_LIMIT,sessionIdle,touchSession,saveSeries,removeSeries,editSeries,startSession,mergeRoster,migrate,validate
+    MODES,VERSION,clone,uid,id,validUrl,syncUrl,invitation,invitationLink,limit,wind,tilt,windFrom,windOf,shot,shots,key,counterKey,create,roster,draft,checkedDraft,addShot,setContext,changeSeriesContext,packet,enqueue,liveSessionId,returnToLiveSession,IDLE_LIMIT,sessionIdle,touchSession,saveSeries,removeSeries,editSeries,startSession,mergeRoster,migrate,validate
   };
 })(globalThis);

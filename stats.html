@@ -12,6 +12,7 @@
   <script defer="" src="src/domain.js"></script>
   <script defer="" src="src/storage.js"></script>
   <script defer="" src="src/sync.js"></script>
+  <script defer="" src="src/wind.js"></script>
   <script defer="" src="src/stats-core.js"></script>
   <script defer="" src="src/stats.js"></script>
  </head>
@@ -58,7 +59,12 @@
      </div>
     </section>
     <section>
-     <h2>Colori</h2>
+     <h2>Bersagli</h2>
+     <div class="segmented" id="view-mode">
+      <button aria-pressed="true" data-view="shots" type="button">Colpi</button>
+      <button aria-pressed="false" data-view="heat" type="button">Heatmap</button>
+     </div>
+     <p class="field-label">Colore dei colpi</p>
      <div class="segmented" id="color-mode">
       <button aria-pressed="true" data-mode="esito" type="button">Esito</button>
       <button aria-pressed="false" data-mode="athlete" type="button">Atleta</button>
@@ -94,10 +100,8 @@
     </section>
     <section>
      <h2>Vento</h2>
-     <div class="date-pair">
-      <label>Da <select id="wind-min"></select></label>
-      <label>A <select id="wind-max"></select></label>
-     </div>
+     <p class="wind-flags"><span id="wind-from"><span>da <output id="wind-min"></output></span></span><span id="wind-to"><span>a <output id="wind-max"></output></span></span></p>
+     <div id="wind-range"></div>
     </section>
     <button class="secondary wide" id="filters-reset" type="button">Azzera filtri</button>
    </aside>

@@ -1,7 +1,7 @@
 (function(){
   'use strict';
-  const D=BiathlonDomain, repo=new BiathlonRepository(), $=id=>document.getElementById(id);
-  let state=null,busy=false,review=null,editing=false,selectedShot=0,locked=false,gesture=null,windChoice=null,windTarget=null,wakeLock=null,wakeWanted=false,lastSyncError='',confirming=false;
+  const D=BiathlonDomain, W=BiathlonWind, repo=new BiathlonRepository(), $=id=>document.getElementById(id);
+  let state=null,busy=false,review=null,editing=false,selectedShot=0,locked=false,gesture=null,windChoice=null,windTouched=false,windTarget=null,wakeLock=null,wakeWanted=false,lastSyncError='',confirming=false;
   // Same condition as the tablet landscape block in app.css
   const wideQuery=window.matchMedia?.('(orientation:landscape) and (min-width:900px) and (min-height:620px)');
   const wide=()=>Boolean(wideQuery?.matches);
@@ -175,18 +175,14 @@
     }));
     select.value=value;
   }
+  function tiltOf(w){
+    return D.tilt(w?.int,w?.deg);
+  }
   function windText(w){
-    return !w||w.int===0?'Vento: calmo':`Vento: ${arrows[w.dir]} ${w.int}/5`;
+    return tiltOf(w)?`Vento: ${arrows[w.dir]} ${tiltOf(w)}°`:'Vento: calmo';
   }
   function windShort(w){
-    return !w||w.int===0?'calmo':`${arrows[w.dir]} ${w.int}`;
-  }
-  function windFlag(level){
-    // Six reference poses, from hanging to fully stretched
-    const angle=[90,75,60,45,25,0][level]??90;
-    const svg=svgNode('svg',{viewBox:'14 4 54 64',class:'wind-flag','aria-hidden':'true',focusable:'false'});
-    svg.append(svgNode('line',{x1:22,y1:8,x2:22,y2:64,class:'wind-flag-pole'}),svgNode('path',{d:'M23 10C33 5 42 15 62 10V25C42 30 33 20 23 25Z',transform:`rotate(${angle} 23 17)`,class:'wind-flag-cloth'}));
-    return svg;
+    return tiltOf(w)?`${arrows[w.dir]} ${tiltOf(w)}°`:'calmo';
   }
   function render(){
     const m=state.meta,d=currentDraft(),r=record(),active=r||d,values=active?.shots||[],isReview=!!r;
@@ -233,9 +229,9 @@
     $('series-button').setAttribute('aria-label',`Serie ${seriesNumber}`);
     $('series-button').disabled=isReview||locked||!d;
     const displayedWind=isReview?{
-      dir:r.windDir,int:r.windInt
+      dir:r.windDir,int:r.windInt,deg:r.windDeg
     }:(d?.wind||m.currentWind);
-    $('wind-open').replaceChildren(windFlag(displayedWind.int),node('span',windShort(displayedWind)));
+    $('wind-open').replaceChildren(W.flag(tiltOf(displayedWind)),node('span',windShort(displayedWind)));
     $('wind-open').setAttribute('aria-label',windText(displayedWind));
     $('wind-open').disabled=isReview||locked;
     if(displayedWind.dir!=='C')lastDirection=displayedWind.dir;
@@ -410,24 +406,25 @@
     $('everyone').hidden=!open;
     if(open)renderEveryone();
   }
-  // Tablet wind: one tap or slide on the rose, one tap on a flag
-  const roseParts=new Map(),flagKeys=[];
-  function buildWind(){
+  // Tablet wind: one tap or slide on the rose, and the flag dragged along its scale
+  let windRose=null,windDial=null,dialogRose=null,dialogDial=null;
+  function buildRose(host,{ready,pick,cancel}){
+    const parts=new Map();
     const root=svgNode('svg',{viewBox:'-103 -130 206 233',role:'group','aria-label':'Direzione del vento'});
     const at=(radius,angle)=>`${(radius*Math.sin(angle)).toFixed(2)} ${(-radius*Math.cos(angle)).toFixed(2)}`;
     DIRECTIONS.forEach((dir,i)=>{
       const from=(i-.5)*Math.PI/4,to=(i+.5)*Math.PI/4,part=svgNode('g',{role:'button',tabindex:0,'aria-label':`Vento ${directionNames[dir]}`});
       part.append(svgNode('path',{class:'sector',d:`M${at(38,from)}L${at(102,from)}A102 102 0 0 1 ${at(102,to)}L${at(38,to)}A38 38 0 0 0 ${at(38,from)}Z`}),
         svgNode('path',{class:'arrow',d:'M0 -52V-86M-12 -74L0 -87L12 -74',transform:`rotate(${i*45})`}));
-      roseParts.set(dir,part);
+      parts.set(dir,part);
     });
     const range=svgNode('text',{y:-110,class:'range'}),calm=svgNode('g',{role:'button',tabindex:0,'aria-label':'Vento calmo'}),label=svgNode('text',{y:7});
     range.textContent='Bersagli';
     label.textContent='Calmo';
     calm.append(svgNode('circle',{r:35}),label);
-    roseParts.set('C',calm);
-    root.append(...roseParts.values(),range);
-    $('rose').replaceChildren(root);
+    parts.set('C',calm);
+    root.append(...parts.values(),range);
+    host.replaceChildren(root);
     let sliding=null;
     const direction=e=>{
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(root.getScreenCTM().inverse());
@@ -436,47 +433,60 @@
     const stop=()=>{
       if(!sliding)return;
       sliding=null;
-      render();
+      cancel();
+    };
+    const paint=selected=>{
+      for(const [dir,part]of parts){
+        part.setAttribute('class',dir===selected?'on':'');
+        part.setAttribute('aria-pressed',String(dir===selected));
+      }
     };
     root.addEventListener('mousedown',e=>e.preventDefault());
     root.addEventListener('pointerdown',e=>{
-      if(sliding||e.isPrimary===false||e.button>0||locked||review||!currentDraft())return;
+      if(sliding||e.isPrimary===false||e.button>0||!ready())return;
       root.setPointerCapture(e.pointerId);
       sliding={id:e.pointerId,dir:direction(e)};
-      paintRose(sliding.dir);
+      paint(sliding.dir);
     });
     root.addEventListener('pointermove',e=>{
       if(sliding?.id!==e.pointerId)return;
       sliding.dir=direction(e);
-      paintRose(sliding.dir);
+      paint(sliding.dir);
     });
     root.addEventListener('pointerup',e=>{
       if(sliding?.id!==e.pointerId)return;
       const dir=sliding.dir;
       sliding=null;
-      pickDirection(dir);
+      pick(dir);
     });
     root.addEventListener('pointercancel',stop);
     root.addEventListener('lostpointercapture',stop);
-    for(const [dir,part]of roseParts)part.addEventListener('keydown',e=>{
+    for(const [dir,part]of parts)part.addEventListener('keydown',e=>{
       if(e.key!=='Enter'&&e.key!==' ')return;
       e.preventDefault();
-      pickDirection(dir);
+      pick(dir);
     });
-    for(let level=0;level<6;level++){
-      const b=button('',()=>saveWind(level?{dir:currentWindDirection(),int:level}:{dir:'C',int:0}),'flag-key');
-      b.append(windFlag(level),node('b',String(level)));
-      b.setAttribute('aria-label',`Vento ${level} su 5`);
-      flagKeys.push(b);
-    }
-    $('flags').replaceChildren(...flagKeys);
+    return paint;
+  }
+  function buildWind(){
+    windRose=buildRose($('rose'),{ready:()=>!locked&&!review&&Boolean(currentDraft()),pick:pickDirection,cancel:render});
+    windDial=W.dial($('tilt'),{name:'Inclinazione della bandierina',output:$('tilt-deg'),
+      oninput:([deg])=>windRose(deg?currentWindDirection():'C'),onchange:([deg])=>saveWind(D.windFrom(currentWindDirection(),deg))});
+    // Phone dialog: same controls, saved only on confirmation
+    const direction=()=>windChoice.dir==='C'?lastDirection:windChoice.dir;
+    dialogRose=buildRose($('dialog-rose'),{ready:()=>Boolean(windChoice),pick:dir=>chooseWind(dir,windChoice.deg||15),cancel:drawWind});
+    dialogDial=W.dial($('dialog-tilt'),{name:'Inclinazione della bandierina',output:$('dialog-tilt-deg'),
+      oninput:([deg])=>dialogRose(deg?direction():'C'),onchange:([deg])=>chooseWind(direction(),deg)});
   }
   function currentWindDirection(){
     const dir=currentDraft()?.wind.dir;
     return dir&&dir!=='C'?dir:lastDirection;
   }
   function pickDirection(dir){
-    return saveWind(dir==='C'?{dir:'C',int:0}:{dir,int:currentDraft()?.wind.int||1});
+    const w=currentDraft()?.wind;
+    // Turning the direction of an older series keeps its level as it was recorded
+    if(dir!=='C'&&w?.int&&w.deg===undefined)return saveWind({...w,dir});
+    return saveWind(D.windFrom(dir,tiltOf(w)||15));
   }
   async function saveWind(wind,c=context()){
     if(!c.key||locked||review)return null;
@@ -489,18 +499,9 @@
     if(!saved)render();
     return saved;
   }
-  function paintRose(selected){
-    for(const [dir,part]of roseParts){
-      part.setAttribute('class',dir===selected?'on':'');
-      part.setAttribute('aria-pressed',String(dir===selected));
-    }
-  }
   function renderWind(wind,disabled){
-    paintRose(wind.int?wind.dir:'C');
-    flagKeys.forEach((b,level)=>{
-      b.setAttribute('aria-pressed',String(level===wind.int));
-      b.disabled=disabled;
-    });
+    windRose(wind.dir);
+    windDial.set([tiltOf(wind)],disabled);
     $('rose').classList.toggle('disabled',disabled);
   }
   function renderSync(){
@@ -949,37 +950,20 @@
   function openWind(){
     const d=currentDraft();
     if(!d||review||locked)return;
-    windChoice=D.clone(d.wind);
+    windChoice=D.windFrom(d.wind.dir,tiltOf(d.wind));
+    windTouched=false;
     windTarget=context();
     drawWind();
     openDialog('wind-dialog');
   }
+  function chooseWind(dir,deg){
+    windChoice=D.windFrom(dir,deg);
+    windTouched=true;
+    drawWind();
+  }
   function drawWind(){
-    $('wind-directions').replaceChildren(...['NW','N','NE','W','C','E','SW','S','SE'].map(dir=>{
-      const b=button(arrows[dir],()=>{
-        windChoice.dir=dir;
-        if(dir==='C')windChoice.int=0;
-        else if(!windChoice.int)windChoice.int=1;
-        drawWind();
-      });
-      b.setAttribute('aria-label',dir==='C'?'Vento calmo':`Direzione ${arrows[dir]}`);
-      b.setAttribute('aria-pressed',String(windChoice.dir===dir));
-      return b;
-    }));
-    $('wind-levels').replaceChildren(...[5,4,3,2,1,0].map(level=>{
-      const b=button('',()=>{
-        windChoice.int=level;
-        if(!level)windChoice.dir='C';
-        else if(windChoice.dir==='C')windChoice.dir='N';
-        drawWind();
-      });
-      b.classList.add('wind-level-button');
-      b.append(windFlag(level),node('span',String(level)));
-      b.setAttribute('data-level',String(level));
-      b.setAttribute('aria-label',`Intensità ${level} su 5${level===0?': bandierina pendente':level===5?': bandierina distesa':''}`);
-      b.setAttribute('aria-pressed',String(windChoice.int===level));
-      return b;
-    }));
+    dialogRose(windChoice.dir);
+    dialogDial.set([windChoice.deg]);
   }
   function coords(e){
     const rect=$('target-box').getBoundingClientRect();
@@ -1301,7 +1285,8 @@
   $('everyone-close').addEventListener('click',()=>showEveryone(false));
   $('wind-open').addEventListener('click',openWind);
   $('wind-save').addEventListener('click',async()=>{
-    if(await saveWind(D.clone(windChoice),windTarget))$('wind-dialog').close();
+    // Confirming without a change keeps the wind of an older series as recorded
+    if(!windTouched||await saveWind(D.clone(windChoice),windTarget))$('wind-dialog').close();
   });
   $('menu-open').addEventListener('click',()=>openDialog('menu-dialog'));
   $('sync-status').addEventListener('click',()=>openDialog('menu-dialog'));
@@ -1505,7 +1490,7 @@
     try{
       if(await updates.start())return true;
       const checkReady=async()=>{
-        const cache=await caches.open('biathlon-field-v6-20');
+        const cache=await caches.open('biathlon-field-v6-21');
         $('offline-ready').textContent=await cache.match(new URL('index.html',location.href).href)?'App pronta per la riapertura senza connessione.':'Preparazione offline in corso. Attendi il completamento prima di disconnetterti.';
       };
       await checkReady();

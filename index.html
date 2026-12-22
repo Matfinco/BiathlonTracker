@@ -22,6 +22,8 @@
   </script>
   <script defer="" src="src/updates.js">
   </script>
+  <script defer="" src="src/wind.js">
+  </script>
   <script defer="" src="src/app.js">
   </script>
  </head>
@@ -94,7 +96,7 @@
     </div>
     <div aria-label="Vento" class="wind-inline" id="wind-inline" role="group">
      <div class="rose" id="rose"></div>
-     <div class="flags" id="flags"></div>
+     <div class="tilt" id="tilt"><output id="tilt-deg"></output></div>
     </div>
     <div class="shots-bar" id="shots-bar">
      <p aria-live="polite" class="series-status" id="series-status" role="status"></p>
@@ -303,28 +305,13 @@
   <dialog aria-labelledby="wind-title" id="wind-dialog">
    <div class="dialog-heading">
     <h2 id="wind-title">
-     Condizioni del vento
+     Vento
     </h2>
     <button aria-label="Annulla modifica del vento" class="secondary" data-close="">Chiudi</button>
    </div>
    <div class="dialog-content">
-    <p class="helper">
-     Scegli la bandierina più simile a quella che osservi al poligono.
-    </p>
-    <div class="wind-panel">
-     <section aria-labelledby="wind-strength-title">
-      <h3 id="wind-strength-title">Intensità</h3>
-      <div class="wind-levels" id="wind-levels"></div>
-     </section>
-     <section aria-labelledby="wind-direction-title">
-      <h3 id="wind-direction-title">Direzione</h3>
-      <p class="helper">↑ Verso i bersagli<br>↓ Verso la piazzola</p>
-      <div class="compass" id="wind-directions"></div>
-     </section>
-    </div>
-    <p class="helper">
-     0 = bandierina pendente · 5 = bandierina distesa.
-    </p>
+    <div class="rose" id="dialog-rose"></div>
+    <div class="tilt" id="dialog-tilt"><output id="dialog-tilt-deg"></output></div>
     <button id="wind-save">
      Conferma vento
     </button>

@@ -6,6 +6,8 @@
   const CENTER={x:200,y:220};
   const POSITIONS=['T','P'];
 
+  const tilt=s=>BiathlonDomain.tilt(Number(s.windInt)||0,s.windDeg);
+
   function seriesNumber(label){
     return parseInt(label,10)||1;
   }
@@ -14,7 +16,7 @@
     return {
       id:r[0],date:r[1],type:r[2],coach:r[3],athlete:r[4],position:r[5]==='P'?'P':'T',series:r[6],
       seq:r[7],x:r[8],y:r[9],esito:r[10],windDir:r[11],windInt:r[12],deleted:r[13],
-      athleteId:r[14]||'',sessionId:r[15]||'',timestamp:r[16]||''
+      athleteId:r[14]||'',sessionId:r[15]||'',timestamp:r[16]||'',windDeg:Number.isInteger(r[17])?r[17]:undefined
     };
   }
   // Merge one archive page into a Map of series; returns what to persist
@@ -38,7 +40,7 @@
           id:r.id,date:r.date||String(r.timestamp).slice(0,10),type:r.type,coach:r.coach,athlete:r.athlete,
           athleteId:r.athleteId||'name:'+r.athlete.toLocaleLowerCase('it'),position:r.position,series:r.series,
           number:seriesNumber(r.series),sessionId:r.sessionId,timestamp:r.timestamp||r.date,
-          windDir:r.windDir||'C',windInt:Number(r.windInt)||0,shots:[]
+          windDir:r.windDir||'C',windInt:Number(r.windInt)||0,windDeg:r.windDeg,shots:[]
         };
         archive.set(r.id,s);
         removed.delete(r.id);
@@ -60,11 +62,14 @@
     const result=new Map();
     for(const s of archiveSeries)if(!pendingDeletes.has(s.id))result.set(s.id,{...s,source:'archive'});
     for(const r of state?.series||[]){
+      // A script published before the degrees returns the level only: this device knows more
+      const known=result.get(r.id);
+      if(known&&known.windDeg===undefined&&known.windInt===r.windInt)known.windDeg=r.windDeg;
       if(result.has(r.id)||pendingDeletes.has(r.id))continue;
       result.set(r.id,{
         id:r.id,date:r.localDate||String(r.timestamp).slice(0,10),type:r.type,coach:r.coach||state.meta?.coachName||'',
         athlete:r.athlete,athleteId:r.athleteId,position:r.position,series:r.series,number:r.number||seriesNumber(r.series),
-        sessionId:r.sessionId,timestamp:r.timestamp,windDir:r.windDir,windInt:Number(r.windInt)||0,
+        sessionId:r.sessionId,timestamp:r.timestamp,windDir:r.windDir,windInt:Number(r.windInt)||0,windDeg:r.windDeg,
         shots:r.shots.map(s=>({seq:s.seq,x:s.x,y:s.y,esito:s.esito})),source:'local'
       });
     }
@@ -100,7 +105,7 @@
     if(f.to&&s.date>f.to)return false;
     if(!inSet(f.athletes,s.athleteId)||!inSet(f.coaches,s.coach)||!inSet(f.types,s.type))return false;
     if(f.number&&s.number!==f.number)return false;
-    const w=Number(s.windInt)||0;
+    const w=tilt(s);
     if(f.windMin!=null&&w<f.windMin)return false;
     if(f.windMax!=null&&w>f.windMax)return false;
     return true;
@@ -131,6 +136,31 @@
     // Screen Y grows downwards: up is positive in millimetres
     return {x,y,right:(x-CENTER.x)*MM_PER_UNIT,up:(CENTER.y-y)*MM_PER_UNIT};
   }
+  // Smoothed shot density on a grid, 1 at the busiest spot; null without shots
+  function density(list,step=2){
+    if(!list.length)return null;
+    const w=Math.ceil(400/step),h=Math.ceil(440/step),n=list.length,m=meanPoint(list);
+    const spread=Math.sqrt(list.reduce((sum,s)=>sum+(s.x-m.x)**2+(s.y-m.y)**2,0)/n/2);
+    // Fewer shots need a wider brush
+    const sigma=Math.max(8,Math.min(20,spread*n**(-1/6)))/step,reach=Math.ceil(sigma*3);
+    const brush=Array.from({length:reach*2+1},(_,i)=>Math.exp(-((i-reach)**2)/(2*sigma*sigma)));
+    let grid=new Float32Array(w*h);
+    for(const s of list)grid[Math.min(h-1,Math.floor(s.y/step))*w+Math.min(w-1,Math.floor(s.x/step))]++;
+    for(const across of [true,false]){
+      const next=new Float32Array(w*h);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const v=grid[y*w+x];
+        if(!v)continue;
+        for(let k=-reach;k<=reach;k++){
+          const nx=across?x+k:x,ny=across?y:y+k;
+          if(nx>=0&&nx<w&&ny>=0&&ny<h)next[ny*w+nx]+=v*brush[k+reach];
+        }
+      }
+      grid=next;
+    }
+    const max=grid.reduce((a,b)=>Math.max(a,b),0);
+    return {w,h,values:grid.map(v=>v/max)};
+  }
   function summary(list){
     const result={};
     for(const p of POSITIONS){
@@ -159,12 +189,11 @@
   function colorKey(shot,mode){
     if(mode==='athlete')return shot.series.athleteId;
     if(mode==='series')return String(shot.series.number);
-    if(mode==='wind')return String(Number(shot.series.windInt)||0);
+    if(mode==='wind')return String(tilt(shot.series));
     return shot.hit?'hit':'miss';
   }
   function legend(list,mode){
     if(mode==='esito')return [{key:'hit',label:'Bersaglio'},{key:'miss',label:'Errore'}];
-    if(mode==='wind')return [0,1,2,3,4,5].map(n=>({key:String(n),label:n?`Vento ${n}/5`:'Calmo'}));
     const map=new Map();
     for(const s of list){
       const key=colorKey(s,mode);
@@ -187,7 +216,7 @@
     return {from:'',to:''};
   }
   root.BiathlonStats={
-    MM_PER_UNIT,CENTER,fromRow,applyArchivePage,mergeSources,athletes,values,days,seriesMatch,shots,
-    meanPoint,summary,offsetText,colorKey,legend,period,localDay
+    MM_PER_UNIT,CENTER,tilt,fromRow,applyArchivePage,mergeSources,athletes,values,days,seriesMatch,shots,
+    meanPoint,density,summary,offsetText,colorKey,legend,period,localDay
   };
 })(globalThis);

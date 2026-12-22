@@ -496,26 +496,31 @@
   await test('UI deleting the last saved series clears its history row',async()=>{
     await tap();await element('save-button').click();await flush();await element('history-open').click();const row=element('history-list').children[0],buttons=row.children[1];const pending=buttons.children[2].click();await flush();element('confirm-dialog').close('accept');await pending;await flush();assert(__uiRepo.snapshot.series.length===0);assert(element('history-list').children.length===1);assert(element('history-list').children[0].textContent==='Nessuna serie per questa selezione.');
   });
-  await test('UI wind selection shows the original flag poses on a descending scale',async()=>{
-    await element('wind-open').click();
-    const levels=element('wind-levels').children;
-    assert(levels.length===6);
-    assert(levels.map(b=>b.dataset.level).join(',')==='5,4,3,2,1,0');
-    assert(levels.every(b=>b.querySelector('svg')));
-    assert(levels[0].querySelector('path').getAttribute('transform')==='rotate(0 23 17)');
-    assert(levels[5].querySelector('path').getAttribute('transform')==='rotate(90 23 17)');
-  });
+  const dialKey=(id,key)=>element(id).children.find(e=>e.getAttribute('role')==='slider').emit('keydown',{key});
+  const draftWind=()=>BiathlonDomain.draft(__uiRepo.snapshot).wind;
   await test('UI wind choice stays a draft until confirmed and is restored after cancellation',async()=>{
     await element('wind-open').click();
-    await element('wind-levels').children.find(b=>b.dataset.level==='3').click();
-    assert(BiathlonDomain.draft(__uiRepo.snapshot).wind.int===0);
+    assert(element('dialog-tilt-deg').textContent==='0°');
+    await dialKey('dialog-tilt','End');
+    assert(element('dialog-tilt-deg').textContent==='90°'&&draftWind().int===0);
     element('wind-dialog').close();
     await element('wind-open').click();
-    assert(element('wind-levels').children.find(b=>b.getAttribute('aria-pressed')==='true').dataset.level==='0');
-    await element('wind-levels').children.find(b=>b.dataset.level==='3').click();
+    assert(element('dialog-tilt-deg').textContent==='0°');
+    for(let i=0;i<9;i++)await dialKey('dialog-tilt','ArrowRight');
     await element('wind-save').click();await flush();
-    assert(BiathlonDomain.draft(__uiRepo.snapshot).wind.int===3);
+    assert(!element('wind-dialog').open);
+    assert(draftWind().deg===45&&draftWind().int===3&&draftWind().dir!=='C');
     assert(element('wind-open').querySelector('path').getAttribute('transform')==='rotate(45 23 17)');
+    assert(element('wind-open').textContent.includes('45°'));
+  });
+  await test('UI confirming the wind of an older series without a change adds no degrees',async()=>{
+    BiathlonDomain.draft(__uiRepo.snapshot).wind={dir:'E',int:4};
+    await __uiRepo.onchange();await flush();
+    await element('wind-open').click();
+    assert(element('dialog-tilt-deg').textContent==='65°');
+    await element('wind-save').click();await flush();
+    assert(!element('wind-dialog').open);
+    assert(draftWind().int===4&&draftWind().deg===undefined);
   });
   await test('UI keeps the page still behind dialogs and swaps the dock while editing',async()=>{
     await element('menu-open').click();
@@ -634,12 +639,22 @@
     await tap(200,100);
     assert(BiathlonDomain.draft(__uiRepo.snapshot).shots.length===3,'The target stayed in moving mode');
   });
-  await tabletTest('Tablet wind flags save at once and calm clears the direction',async()=>{
-    await element('flags').children[3].click();await flush();
-    const wind=()=>BiathlonDomain.draft(__uiRepo.snapshot).wind;
-    assert(wind().int===3&&wind().dir!=='C');
-    await element('flags').children[0].click();await flush();
-    assert(wind().int===0&&wind().dir==='C');
+  await tabletTest('Tablet flag saves its tilt at once and zero clears the direction',async()=>{
+    for(let i=0;i<10;i++){await dialKey('tilt','ArrowRight');await flush();}
+    assert(draftWind().deg===50&&draftWind().int===3&&draftWind().dir!=='C');
+    assert(element('tilt-deg').textContent==='50°');
+    await dialKey('tilt','Home');await flush();
+    assert(draftWind().deg===0&&draftWind().int===0&&draftWind().dir==='C');
+    __uiRepo.failNext=true;
+    await dialKey('tilt','End');await flush();
+    assert(element('tilt-deg').textContent==='0°'&&draftWind().deg===0,'A failed write left the flag up');
+    await element('lock-button').click();
+    await dialKey('tilt','End');await flush();
+    assert(draftWind().deg===0,'The locked console changed the wind');
+    const pending=element('unlock-button').click();
+    await flush();
+    element('confirm-dialog').close('accept');
+    await pending;
   });
   await test('Athletes can join or leave the running session, but one always stays',async()=>{
     const open=()=>document.querySelectorAll('[data-open]').find(b=>b.dataset.open==='athletes-dialog').click();
