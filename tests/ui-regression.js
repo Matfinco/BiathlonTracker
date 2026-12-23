@@ -181,6 +181,52 @@
       assert(element('access-status').textContent==='Coach');
     }finally{globalThis.fetch=oldFetch;navigator.onLine=false;}
   });
+  await test('An administrator picks a name once and gets everything a coach has',async()=>{
+    const oldFetch=globalThis.fetch,endpoint='https://script.google.com/macros/s/test/exec',adminToken='private-admin-test-token',requests=[];
+    Object.assign(__uiRepo.snapshot.meta,{adminUrl:endpoint,adminToken,coachName:'',cloudUrl:'',apiToken:'',coachAdmin:false});
+    await __uiRepo.onchange();await flush();
+    let key='personal-coach-test-token',admin=false;
+    globalThis.fetch=async(url,options)=>{
+      const request=JSON.parse(options.body);requests.push(request.action);
+      if(request.action==='admin.promote')admin=true;
+      if(request.action.startsWith('admin.')){
+        assert(request.token===adminToken);
+        return {ok:true,json:async()=>({status:'success',protocolVersion:2,serverVersion:5,coaches:[{id:'coach-id',name:'Coach',active:true,admin,token:key,keyHint:'st-token'}]})};
+      }
+      return {ok:true,json:async()=>request.token===key
+        ?{status:'success',protocolVersion:2,serverVersion:5,coach:'Coach',admin,roster:[{id:'remote-id',name:'Atleta remoto'}]}
+        :{status:'error',serverVersion:5,error:'Accesso allenatore non valido o revocato.'}};
+    };
+    navigator.onLine=true;
+    try{
+      // Downloading the athletes asks for the name instead of refusing
+      await element('roster-download').click();await flush();
+      assert(element('identity-dialog').open);
+      await element('identity-list').querySelectorAll('button')[0].click();await flush();
+      assert(requests.join()==='admin.list,admin.promote,roster',requests.join());
+      const m=__uiRepo.snapshot.meta;
+      assert(!element('identity-dialog').open&&m.coachName==='Coach'&&m.apiToken===key&&m.coachAdmin&&m.adminToken===adminToken);
+      assert(m.roster.some(a=>a.id==='remote-id'));
+      // A key regenerated elsewhere is replaced without a new activation
+      key='regenerated-coach-test-token';
+      const download=element('roster-download').click();await flush();await flush();
+      assert(__uiRepo.snapshot.meta.apiToken===key);
+      assert(element('confirm-dialog').open);
+      element('confirm-dialog').close('cancel');await download;await flush();
+    }finally{globalThis.fetch=oldFetch;navigator.onLine=false;}
+  });
+  await test('An outdated script is named as the cause instead of the access',async()=>{
+    const oldFetch=globalThis.fetch;
+    Object.assign(__uiRepo.snapshot.meta,{adminUrl:'https://script.google.com/macros/s/test/exec',adminToken:'private-admin-test-token'});
+    await __uiRepo.onchange();await flush();
+    globalThis.fetch=async()=>({ok:true,json:async()=>({status:'error',serverVersion:4,error:'Accesso allenatore non valido o revocato.'})});
+    navigator.onLine=true;
+    try{
+      await element('athlete-access-open').click();await flush();
+      assert(/codice vecchio/.test(element('athlete-access-status').textContent),element('athlete-access-status').textContent);
+      element('athlete-access-dialog').close();
+    }finally{globalThis.fetch=oldFetch;navigator.onLine=false;}
+  });
   await test('A coach administrator opens management without the recovery link',async()=>{
     const oldFetch=globalThis.fetch,endpoint='https://script.google.com/macros/s/test/exec',coachToken='personal-coach-test-token';
     const s=__uiRepo.snapshot;

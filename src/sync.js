@@ -64,7 +64,7 @@
       };
       const claim=await this.repo.mutate(s=>{
         if(!s.outbox.length)return null;
-        if(!s.meta.cloudUrl||!s.meta.coachName||!s.meta.apiToken)throw Error('Attiva il tuo accesso allenatore prima di sincronizzare. Se sei amministratore, scegli il tuo nome in Gestisci allenatori e premi Usa su questo dispositivo.');
+        if(!s.meta.cloudUrl||!s.meta.coachName||!s.meta.apiToken)throw Error('Attiva il tuo accesso allenatore prima di sincronizzare. Se sei amministratore, scegli il tuo nome in Menu → Il mio accesso.');
         if(s.meta.syncLease&&s.meta.syncLease.until>Date.now()&&s.meta.syncLease.owner!==this.owner)return {
           blockedUntil:s.meta.syncLease.until
         };

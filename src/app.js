@@ -549,7 +549,7 @@
     }):'';
     const connection=navigator.onLine?'Rete disponibile':'Senza connessione';
     let message=doing?'Sincronizzazione in corso…':count?`${connection} · ${count} operazioni da inviare`:(last?`Tutto sincronizzato · ${last}`:'Nessuna operazione da inviare');
-    if(count&&(!m.cloudUrl||!m.coachName||!m.apiToken))message=`${count} operazioni da inviare · attiva il tuo accesso personale`;
+    if(count&&(!m.cloudUrl||!m.coachName||!m.apiToken))message=`${count} operazioni da inviare · ${needsIdentity()?'scegli il tuo nome in Il mio accesso':'attiva il tuo accesso personale'}`;
     if(lastSyncError&&navigator.onLine&&count)message=`Invio da riprovare · ${count} operazioni conservate`;
     $('sync-status').textContent=message;
     // Colored dot on the menu button
@@ -647,7 +647,7 @@
   function renderMenu(){
     const m=state.meta,coach=Boolean(m.coachName&&m.cloudUrl&&m.apiToken);
     $('athlete-access-open').hidden=Boolean(m.athleteId)||!adminConfig();
-    $('menu-account').textContent=m.athleteId?`${ownAthlete().name} · accesso atleta`:coach?(m.coachAdmin?`${m.coachName} · amministratore`:m.coachName):m.adminToken?'Collegamento di recupero attivo':'Nessun accesso: apri Il mio accesso';
+    $('menu-account').textContent=m.athleteId?`${ownAthlete().name} · accesso atleta`:coach?(m.coachAdmin?`${m.coachName} · amministratore`:m.coachName):m.adminToken?'Amministratore · scegli il tuo nome in Il mio accesso':'Nessun accesso: apri Il mio accesso';
     $('admin-open').hidden=!adminEnabled();
   }
   function fillSettings(){
@@ -655,7 +655,8 @@
     for(const [input,key]of [['coach-name','coachName'],['cloud-url','cloudUrl'],['api-token','apiToken'],['shot-limit','shotLimit'],['shot-color-select','shotColor']])$(input).value=m[key]??'';
     const coach=Boolean(m.coachName&&m.cloudUrl&&m.apiToken);
     $('access-status').textContent=coach?(m.coachAdmin?`${m.coachName} · amministratore`:m.coachName):m.adminToken?'Amministratore':'Nessun allenatore';
-    $('access-help').textContent=coach?(m.coachAdmin?'Accesso allenatore con gestione degli allenatori.':'Accesso allenatore configurato su questo dispositivo.'):m.adminToken?'Per registrare, scegli il tuo nome in Gestisci allenatori → Usa su questo dispositivo.':'Attiva il tuo collegamento personale in Accesso e sincronizzazione.';
+    $('access-help').textContent=coach?(m.coachAdmin?'Accesso allenatore con gestione degli allenatori.':'Accesso allenatore configurato su questo dispositivo.'):m.adminToken?'Scegli il tuo nome: firma le tue serie e completa l’accesso.':'Attiva il tuo collegamento personale in Accesso e sincronizzazione.';
+    $('identity-open').hidden=!needsIdentity();
     if(m.athleteId){
       $('access-status').textContent=ownAthlete().name;
       $('access-help').textContent='Accesso atleta: su questo dispositivo vedi e registri solo le tue serie.';
@@ -678,6 +679,11 @@
     }
     $('access-error').hidden=true;
     openDialog('access-dialog');
+  }
+  // An administrator still without a name to sign the series with
+  function needsIdentity(){
+    const m=state.meta;
+    return Boolean(!m.athleteId&&m.adminToken&&m.adminUrl&&!(m.coachName&&m.cloudUrl&&m.apiToken));
   }
   // Recovery key from the Google project first, otherwise the key of this coach
   function adminConfig(){
@@ -724,6 +730,7 @@
         const updated=adminCoaches.find(c=>c.id===coach.id);
         // Own key rotated with the coach access: keep this device working with the new key
         if(updated?.you&&!config.master&&updated.token)await change(s=>{s.meta.apiToken=updated.token;});
+        else if(config.master)await keepOwnKey(config,adminCoaches);
         if(updated)shareAccess(updated);
       }));
       if(coach.active&&!coach.you)actions.append(button(coach.admin?'Togli gestione':'Rendi amministratore',async()=>{
@@ -737,6 +744,23 @@
       li.append(name,status,key,actions);
       return li;
     }):[node('li','Non ci sono ancora allenatori. Aggiungi il primo qui sopra.')]));
+  }
+  // The recovery key reads the current coach keys: replace the one of this device when it was regenerated
+  async function keepOwnKey(config,coaches){
+    const m=state.meta,own=coaches.find(c=>c.active&&c.token&&c.name===m.coachName);
+    if(!own||m.athleteId||m.cloudUrl!==config.cloudUrl||m.apiToken===own.token)return false;
+    return Boolean(await change(s=>{s.meta.apiToken=own.token;}));
+  }
+  // Runs a Google request and retries once if the coach key of an administrator was regenerated
+  async function withOwnKey(task){
+    try{return await task();}
+    catch(error){
+      const config=adminConfig();
+      if(!config?.master||!/^Accesso allenatore/.test(error.message))throw error;
+      const data=await sync.request(config,{action:'admin.list'}).catch(()=>null);
+      if(!Array.isArray(data?.coaches)||!await keepOwnKey(config,data.coaches))throw error;
+      return task();
+    }
   }
   async function adminRequest(action,extra={}){
     if(adminBusy)return null;
@@ -760,12 +784,14 @@
       if(config&&!config.master&&error.serverVersion>=3&&/amministratore non valido/i.test(error.message)){
         if(state.meta.coachAdmin)await change(s=>{s.meta.coachAdmin=false;});
         $('admin-status').textContent='Il tuo accesso non ha la gestione degli allenatori. Chiedi a un amministratore di abilitarla, oppure usa il collegamento di recupero del progetto Google.';
-      }else if(error.server&&error.serverVersion<3)$('admin-status').textContent='Il codice Google pubblicato è una versione precedente: in Apps Script crea una nuova versione del deployment (Gestisci deployment → Modifica → Nuova versione).';
+      }else if(error.server&&error.serverVersion<3)$('admin-status').textContent=D.outdatedService(config.cloudUrl);
       else $('admin-status').textContent=error.message;
       return null;
     }
     finally{adminBusy=false;renderAdmin();}
   }
+  // First server version with the athletes' links
+  const ATHLETES_VERSION=5;
   let shareBack='admin-dialog';
   function shareAccess(person,role='coach'){
     const athlete=role==='athlete';
@@ -809,12 +835,13 @@
     renderAthleteLinks();
     try{
       const data=await sync.request(config,{action,...extra});
-      if(!Array.isArray(data.athletes))throw Error('Per i link degli atleti serve la nuova versione dello script Google: pubblicala da Apps Script, poi riprova.');
+      if(!Array.isArray(data.athletes))throw Error(D.outdatedService(config.cloudUrl));
       athleteLinks=data.athletes;
       status.textContent=athleteLinks.length?`${athleteLinks.length} atleti, ${athleteLinks.filter(a=>a.active).length} con un link attivo`:'Nessun atleta in Anagrafica.';
       return true;
     }catch(error){
-      status.textContent=error.name==='AbortError'?'Il servizio Google non ha risposto in tempo. Riprova.':error.message;
+      // An old script does not know these actions and blames the access instead
+      status.textContent=error.name==='AbortError'?'Il servizio Google non ha risposto in tempo. Riprova.':error.server&&error.serverVersion<ATHLETES_VERSION?D.outdatedService(config.cloudUrl):error.message;
       return false;
     }finally{adminBusy=false;renderAthleteLinks();}
   }
@@ -861,24 +888,104 @@
         location.href='stats.html';
         return;
       }
-      if(ownAthlete()&&(admin||state.outbox.length))throw Error(admin?'Questo dispositivo è di un atleta: la gestione va attivata su quello di un allenatore.':'Ci sono serie dell’atleta da inviare. Sincronizzale prima di cambiare accesso.');
-      if(!admin&&data.coach!==candidate.coachName)throw Error('La firma del collegamento non corrisponde al servizio. Chiedi un nuovo collegamento all’amministratore.');
-      const roster=admin?null:D.roster(data.roster);
-      const done=await change(s=>{
-        if(admin){s.meta.adminUrl=candidate.cloudUrl;s.meta.adminToken=candidate.apiToken;}
-        else{
-          if(s.meta.syncLease?.until>Date.now())throw Error('Attendi la fine della sincronizzazione e riprova.');
-          if(s.outbox.length&&s.meta.cloudUrl&&s.meta.cloudUrl!==candidate.cloudUrl)throw Error('Sincronizza le serie pendenti prima di cambiare destinazione.');
-          Object.assign(s.meta,{coachName:data.coach,cloudUrl:candidate.cloudUrl,apiToken:candidate.apiToken,coachAdmin:data.admin===true,athleteId:''});
-          D.mergeRoster(s,roster);
-        }
-      });
+      if(!admin){
+        await saveCoachAccess(candidate,data);
+        return;
+      }
+      if(ownAthlete())throw Error('Questo dispositivo è di un atleta: la gestione va attivata su quello di un allenatore.');
+      const done=await change(s=>{s.meta.adminUrl=candidate.cloudUrl;s.meta.adminToken=candidate.apiToken;});
       if(!done)return;
       $('access-dialog').close();
-      if(admin){adminCoaches=data.coaches;openDialog('admin-dialog');$('admin-status').textContent='Gestione abilitata su questo dispositivo.';renderAdmin();}
-      else{fillSettings();notify(`Accesso attivato per ${data.coach}. Scegli i presenti in Nuova sessione.`);sync.schedule();}
-    }catch(error){$('access-error').textContent=error.message;$('access-error').hidden=false;}
+      adminCoaches=data.coaches;
+      if(needsIdentity()){openDialog('identity-dialog');$('identity-status').textContent='';renderIdentity();return;}
+      openDialog('admin-dialog');$('admin-status').textContent='Gestione abilitata su questo dispositivo.';renderAdmin();
+    }catch(error){
+      $('access-error').textContent=!athlete||!error.server?error.message:error.serverVersion<ATHLETES_VERSION?'Il servizio Google non riconosce ancora gli atleti. Avvisa il tuo allenatore.':/^Accesso allenatore/.test(error.message)?'Questo link non è più valido. Chiedi un nuovo link al tuo allenatore.':error.message;
+      $('access-error').hidden=false;
+    }
     finally{activatingAccess=false;$('access-activate').disabled=false;}
+  });
+  // Signs this device with a coach key and downloads the athletes
+  async function saveCoachAccess(candidate,data){
+    if(ownAthlete()&&state.outbox.length)throw Error('Ci sono serie dell’atleta da inviare. Sincronizzale prima di cambiare accesso.');
+    if(data.coach!==candidate.coachName)throw Error('La firma del collegamento non corrisponde al servizio. Chiedi un nuovo collegamento all’amministratore.');
+    const roster=D.roster(data.roster);
+    const done=await change(s=>{
+      if(s.meta.syncLease?.until>Date.now())throw Error('Attendi la fine della sincronizzazione e riprova.');
+      if(s.outbox.length&&s.meta.cloudUrl&&s.meta.cloudUrl!==candidate.cloudUrl)throw Error('Sincronizza le serie pendenti prima di cambiare destinazione.');
+      Object.assign(s.meta,{coachName:data.coach,cloudUrl:candidate.cloudUrl,apiToken:candidate.apiToken,coachAdmin:data.admin===true,athleteId:''});
+      D.mergeRoster(s,roster);
+    });
+    if(!done)return false;
+    for(const id of ['access-dialog','identity-dialog'])if($(id).open)$(id).close();
+    fillSettings();
+    notify(`Accesso attivato per ${data.coach}. Scegli i presenti in Nuova sessione.`);
+    sync.schedule();
+    return true;
+  }
+  // The administrator picks a name once: from then on this device also has everything a coach has
+  let identityBusy=false;
+  function renderIdentity(){
+    const coaches=adminCoaches.filter(c=>c.active&&c.token).sort((a,b)=>Number(b.admin===true)-Number(a.admin===true));
+    $('identity-list').hidden=!coaches.length;
+    $('identity-list').replaceChildren(...coaches.map(coach=>{
+      const li=node('li'),pick=button(coach.name,()=>chooseIdentity({id:coach.id}),'presence');
+      pick.disabled=identityBusy;
+      li.append(pick);
+      return li;
+    }));
+    $('identity-create').disabled=identityBusy;
+  }
+  async function identityRequest(task){
+    if(identityBusy)return;
+    identityBusy=true;
+    $('identity-status').textContent='Collegamento a Google…';
+    renderIdentity();
+    const config=adminConfig();
+    try{
+      if(!navigator.onLine)throw Error('Serve una connessione solo per questa scelta. Poi potrai registrare anche offline.');
+      await task(async(action,extra={})=>{
+        const data=await sync.request(config,{action,...extra});
+        if(!Array.isArray(data.coaches))throw Error(D.outdatedService(config.cloudUrl));
+        adminCoaches=data.coaches;
+      },config);
+    }catch(error){
+      $('identity-status').textContent=error.name==='AbortError'?'Il servizio Google non ha risposto in tempo. Riprova.':error.server&&error.serverVersion<3?D.outdatedService(config.cloudUrl):error.message;
+    }finally{
+      identityBusy=false;
+      renderIdentity();
+    }
+  }
+  function openIdentity(){
+    adminCoaches=[];
+    openDialog('identity-dialog');
+    return identityRequest(async list=>{
+      await list('admin.list');
+      $('identity-status').textContent='';
+    });
+  }
+  function chooseIdentity({id,name}){
+    return identityRequest(async(manage,config)=>{
+      const same=c=>id?c.id===id:c.name.toLocaleLowerCase('it')===name.toLocaleLowerCase('it');
+      if(!id)await manage('admin.create',{name});
+      let coach=adminCoaches.find(same);
+      // The personal link of an administrator also manages the coaches, on any device
+      if(coach&&!coach.admin){
+        await manage('admin.promote',{id:coach.id});
+        coach=adminCoaches.find(same);
+      }
+      if(!coach?.active||!coach.token)throw Error('Allenatore non trovato. Aggiorna l’elenco.');
+      const candidate={coachName:coach.name,cloudUrl:config.cloudUrl,apiToken:coach.token};
+      const saved=await saveCoachAccess(candidate,await sync.request(candidate,{action:'roster',inserts:[],deletes:[]}));
+      if(!saved)$('identity-status').textContent='';
+    });
+  }
+  $('identity-open').addEventListener('click',openIdentity);
+  $('identity-form').addEventListener('submit',e=>{
+    e.preventDefault();
+    const name=$('identity-name').value.trim();
+    if(!name)return;
+    return chooseIdentity({name});
   });
   $('admin-open').addEventListener('click',()=>{
     openDialog('admin-dialog');renderAdmin();
@@ -1512,7 +1619,8 @@
   $('sync-now').addEventListener('click',async()=>{
     try{
       await repo.queue;
-      const result=await sync.run();
+      if(needsIdentity()&&navigator.onLine)return openIdentity();
+      const result=await withOwnKey(()=>sync.run());
       if(result.offline)notify('Senza connessione. I dati restano sul dispositivo.');
       else if(result.idle)notify('Nessuna operazione da inviare, oppure invio già attivo in un’altra scheda.');
       else notify(result.remaining?'Invio in corso: altre operazioni seguiranno automaticamente.':'Sincronizzazione completata.');
@@ -1524,8 +1632,9 @@
   $('roster-download').addEventListener('click',async()=>{
     if(!navigator.onLine)return showError(Error('Serve una connessione per scaricare gli atleti. L’archivio locale resta disponibile.'));
     try{
-      const config=D.clone(state.meta);
-      const roster=await sync.roster(config);
+      // The choice of the name downloads the athletes too
+      if(needsIdentity())return openIdentity();
+      const roster=await withOwnKey(()=>sync.roster(D.clone(state.meta)));
       if(!roster.length)throw Error('Il foglio non contiene atleti.');
       if(!await confirmAction('Aggiorna anagrafica',`Scaricati ${roster.length} atleti. Unirli all’archivio locale conservando gli atleti già presenti?`,'Unisci'))return;
       const done=await change(s=>D.mergeRoster(s,roster),'Anagrafica aggiornata. Seleziona i presenti in Nuova sessione.');
@@ -1617,7 +1726,7 @@
     try{
       if(await updates.start())return true;
       const checkReady=async()=>{
-        const cache=await caches.open('biathlon-field-v6-23');
+        const cache=await caches.open('biathlon-field-v6-24');
         $('offline-ready').textContent=await cache.match(new URL('index.html',location.href).href)?'App pronta per la riapertura senza connessione.':'Preparazione offline in corso. Attendi il completamento prima di disconnetterti.';
       };
       await checkReady();
@@ -1700,13 +1809,14 @@
       $('app').inert=false;
       $('app').setAttribute('aria-busy','false');
       $('startup').hidden=true;
-      if(!state.meta.roster.length&&!receivedInvitation)notify('Apri Menu → Atleti per aggiungerli o scaricarli da Google. Se hai ricevuto un link personale, incollalo in Menu → Il mio accesso.');
+      if(!state.meta.roster.length&&!receivedInvitation&&!needsIdentity())notify('Apri Menu → Atleti per aggiungerli o scaricarli da Google. Se hai ricevuto un link personale, incollalo in Menu → Il mio accesso.');
       // iOS Safari tab (not the Home Screen app): its data is erased after 7 days without visits
       if(navigator.standalone===false)notify('Stai usando l’app in Safari: accessi e dati possono essere cancellati dopo 7 giorni senza utilizzo. Usa l’icona sulla schermata Home (Condividi → Aggiungi alla schermata Home) e attiva lì il tuo accesso.',true);
       if(receivedInvitation){
         if(receivedInvitation.error)showError(receivedInvitation.error);else offerAccess(receivedInvitation.value);
         receivedInvitation=null;
       }
+      else if(needsIdentity()&&navigator.onLine&&!menuWanted&&!currentDraft()?.shots.length)openIdentity();
       if(menuWanted)openDialog('menu-dialog');
       sync.schedule();
       checkIdleSession().catch(showError);
