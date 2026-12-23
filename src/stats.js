@@ -1,7 +1,7 @@
 /* Statistics page: shared archive from Google plus local series, drawn on two targets */
 (function(){
   'use strict';
-  const S=BiathlonStats,$=id=>document.getElementById(id);
+  const S=BiathlonStats,D=BiathlonDomain,$=id=>document.getElementById(id);
   const HIT='#22c07a',MISS='#ff4d4d',MPI='#ffd400';
   const PALETTE=['#4cc9f0','#ffb000','#f15bb5','#9b5de5','#00d4b4','#fee440','#ff6b35','#7bd389','#a0a8ff','#ff8fa3'];
   const W=BiathlonWind;
@@ -125,11 +125,6 @@
     if(m?.adminUrl&&m?.adminToken)list.push({cloudUrl:m.adminUrl,apiToken:m.adminToken,coachName:''});
     return list;
   }
-  // Names the deployment the app talks to, so it can be compared with the one edited in Apps Script
-  function outdated(config){
-    const id=/\/s\/([^/]+)\/exec/.exec(config?.cloudUrl||'')?.[1]||'';
-    return `Il servizio Google usato dall’app risponde con codice vecchio${id?` (deployment …${id.slice(-8)})`:''}. In Apps Script apri Esegui deployment → Gestisci deployment: l’ID deve finire con le stesse lettere. Se è un altro, modifica con la matita quello giusto e scegli Nuova versione, invece di creare un nuovo deployment.`;
-  }
   // Try each verified access of this device: a rotated coach key falls back to the recovery key
   async function requestArchive(list,payload){
     let last,used;
@@ -142,7 +137,7 @@
         if(!error.server)throw error;
       }
     }
-    if(last.server&&last.serverVersion<3)throw Error(outdated(used));
+    if(last.server&&last.serverVersion<3)throw Error(D.outdatedService(used.cloudUrl));
     throw last;
   }
   async function download(){
@@ -169,7 +164,7 @@
       for(let page=0;page<200;page++){
         status(`Scaricamento archivio… ${archive.size} serie`);
         const r=await requestArchive(config,{action:'archive',cursor:cursor.cursor,cursorId:cursor.cursorId,tombCursor:cursor.tombCursor,inserts:[],deletes:[]});
-        if(!Array.isArray(r.rows)||!Number.isInteger(r.cursor))throw Error(outdated(config[0]));
+        if(!Array.isArray(r.rows)||!Number.isInteger(r.cursor))throw Error(D.outdatedService(config[0].cloudUrl));
         const diff=S.applyArchivePage(archive,r);
         // Each page is saved with its cursor: an interrupted download resumes from there
         cursor={cursor:r.cursor,cursorId:r.cursorId,tombCursor:r.tombCursor,updatedAt:r.done?new Date().toISOString():cursor.updatedAt,owner:owner()};

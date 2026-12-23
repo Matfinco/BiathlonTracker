@@ -23,11 +23,11 @@ Il codice non sostituisce le email esistenti. Per gli atleti nuovi conserva il c
 
 ## 2. Gestire gli allenatori dall’app
 
-1. Aprire sul telefono o tablet il collegamento amministratore mostrato da `configuraBiathlon` e confermare l’attivazione con connessione disponibile. Questo collegamento va conservato dall’amministratore.
+1. Aprire sul telefono o tablet il collegamento amministratore mostrato da `configuraBiathlon` e confermare l’attivazione con connessione disponibile. L’app chiede **Chi sei?**: scegliere il proprio nome, o aggiungerlo. Il nome firma le serie, diventa amministratore e scarica gli atleti, senza un secondo accesso. Questo collegamento va conservato dall’amministratore.
 2. Nell’app aprire **Menu → Gestisci allenatori**.
 3. Inserire nome e cognome e premere **Aggiungi allenatore**. L’app mostra il collegamento personale da copiare o condividere con l’allenatore.
 4. Nell’elenco sono visibili nome, stato e chiave associata. **Rigenera accesso** invalida il collegamento precedente; **Revoca accesso** blocca i successivi invii senza cancellare le serie conservate sui dispositivi.
-5. Un amministratore è un allenatore con la gestione in più. Crea il tuo accesso allenatore, premi **Rendi amministratore** sulla tua scheda e poi **Usa su questo dispositivo**. Da quel momento il tuo collegamento personale basta per registrare, vedere le statistiche e gestire gli allenatori su qualsiasi dispositivo. Un amministratore può rendere amministratori altri allenatori o togliere loro la gestione, ma non può revocare o declassare se stesso.
+5. Un amministratore è un allenatore con la gestione in più. Dopo la scelta del nome, il tuo collegamento personale (**Condividi accesso** sulla tua scheda) basta per registrare, vedere le statistiche e gestire gli allenatori su qualsiasi dispositivo. Un amministratore può rendere amministratori altri allenatori o togliere loro la gestione, ma non può revocare o declassare se stesso.
 6. Il collegamento generato da `configuraBiathlon` resta come **collegamento di recupero**: serve solo se nessun amministratore è più disponibile. Conservalo in un posto sicuro.
 
 Le credenziali sono conservate nelle proprietà private del progetto Google. La vecchia proprietà `BIATHLON_COACH_KEYS`, se presente, viene migrata mantenendo le chiavi valide e l’associazione al nome. La creazione e la gestione degli allenatori non richiedono modifiche manuali alle proprietà né al codice.

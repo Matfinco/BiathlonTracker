@@ -343,6 +343,11 @@
       Object.assign(local,a);
     }
   }
+  // Names the deployment the app talks to, so it can be compared with the one edited in Apps Script
+  function outdatedService(url) {
+    const id=/\/s\/([^/]+)\/exec/.exec(url||'')?.[1]||'';
+    return `Il servizio Google usato dall’app risponde con codice vecchio${id?` (deployment …${id.slice(-8)})`:''}. In Apps Script incolla il nuovo Code.gs e salva, poi apri Esegui deployment → Gestisci deployment: l’ID deve finire con le stesse lettere. Modifica quello con la matita, scegli Nuova versione e premi Esegui il deployment.`;
+  }
   // Lock this device to one athlete, never on top of data that belongs to someone else
   function activateAthlete(state, athlete, access) {
     const m=state.meta,own=roster([athlete])[0];
@@ -428,6 +433,6 @@
     return s;
   }
   root.BiathlonDomain={
-    MODES,VERSION,clone,uid,id,validUrl,syncUrl,invitation,invitationLink,limit,wind,tilt,windFrom,windOf,shot,shots,key,counterKey,create,roster,draft,checkedDraft,addShot,setContext,changeSeriesContext,packet,enqueue,liveSessionId,returnToLiveSession,IDLE_LIMIT,sessionIdle,touchSession,saveSeries,removeSeries,editSeries,startSession,mergeRoster,activateAthlete,migrate,validate
+    MODES,VERSION,clone,uid,id,validUrl,syncUrl,invitation,invitationLink,limit,wind,tilt,windFrom,windOf,shot,shots,key,counterKey,create,roster,draft,checkedDraft,addShot,setContext,changeSeriesContext,packet,enqueue,liveSessionId,returnToLiveSession,IDLE_LIMIT,sessionIdle,touchSession,saveSeries,removeSeries,editSeries,startSession,mergeRoster,outdatedService,activateAthlete,migrate,validate
   };
 })(globalThis);

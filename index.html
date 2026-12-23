@@ -220,6 +220,7 @@
     <section class="coach-identity" aria-labelledby="access-status">
      <h3 id="access-status">Nessun allenatore</h3>
      <p id="access-help" class="helper"></p>
+     <button hidden="" id="identity-open">Scegli il tuo nome</button>
     </section>
     <h3>Collegamento personale</h3>
     <form id="access-form">
@@ -409,6 +410,23 @@
     <p class="helper" id="access-pending"></p>
     <p id="access-error" class="notice error" role="alert" hidden=""></p>
     <button id="access-activate">Attiva su questo dispositivo</button>
+   </div>
+  </dialog>
+  <dialog aria-labelledby="identity-title" id="identity-dialog">
+   <div class="dialog-heading">
+    <h2 id="identity-title">Chi sei?</h2>
+    <button aria-label="Chiudi scelta del nome" class="secondary" data-close="">Chiudi</button>
+   </div>
+   <div class="dialog-content">
+    <p>Sei l’amministratore. Scegli il tuo nome: firma le tue serie, scarica gli atleti e ti dà tutto quello che ha un allenatore, più la gestione degli allenatori.</p>
+    <p id="identity-status" role="status" aria-live="polite"></p>
+    <ul class="record-list" id="identity-list"></ul>
+    <h3>Il tuo nome non c’è?</h3>
+    <form class="add-athlete" id="identity-form">
+     <label class="sr-only" for="identity-name">Il tuo nome e cognome</label>
+     <input id="identity-name" maxlength="120" autocomplete="name" placeholder="Nome e cognome" required="" type="text"/>
+     <button id="identity-create" type="submit">Continua</button>
+    </form>
    </div>
   </dialog>
   <dialog aria-labelledby="admin-title" id="admin-dialog">
