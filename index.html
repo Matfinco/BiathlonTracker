@@ -34,6 +34,7 @@
      <select aria-label="Atleta attuale" id="athlete-select">
       <option>Nessun atleta</option>
      </select>
+     <p class="own-athlete" hidden="" id="own-athlete"><strong id="own-name"></strong><small>Sessione registrata da me</small></p>
      <div class="menu-anchor">
       <button class="tool tool-menu" id="menu-open">Menu</button>
       <button aria-label="Apri stato di sincronizzazione" class="sync-status" id="sync-status" tabindex="-1">Verifica connessione…</button>
@@ -93,6 +94,11 @@
     </div>
     <div class="athletes-panel" id="athletes-panel">
      <div aria-label="Atleta" class="athletes" id="athletes" role="group"></div>
+     <div class="own-card" hidden="" id="own-card">
+      <h2 id="own-title"></h2>
+      <p class="helper">Sessione registrata da me</p>
+      <p id="own-today"></p>
+     </div>
     </div>
     <div aria-label="Vento" class="wind-inline" id="wind-inline" role="group">
      <div class="rose" id="rose"></div>
@@ -108,6 +114,7 @@
      <div class="tool-row" id="tool-row">
       <button aria-pressed="false" class="tool tool-edit edit-button" id="edit-button">Modifica</button>
       <button class="tool tool-history" id="history-open">Storico</button>
+      <button class="tool tool-stats" hidden="" id="stats-open">Statistiche</button>
       <button aria-pressed="false" class="tool tool-lock" id="lock-button">Blocca</button>
       <button class="tool tool-clear" id="clear-button">Svuota</button>
      </div>
@@ -156,9 +163,10 @@
       <h3>Allenamento</h3>
       <div class="rows">
        <button data-open="session-dialog">Nuova sessione</button>
-       <button data-open="athletes-dialog">Atleti</button>
+       <button data-open="athletes-dialog" id="menu-athletes">Atleti</button>
+       <button data-open="history-dialog" hidden="" id="menu-history">Storico</button>
        <button data-open="summary-dialog">Riepilogo</button>
-       <a href="stats.html">Statistiche e bersagli</a>
+       <a href="stats.html" id="menu-stats">Statistiche e bersagli</a>
       </div>
      </section>
      <section>
@@ -166,6 +174,7 @@
       <div class="rows">
        <button id="sync-now">Sincronizza adesso</button>
        <button data-open="account-dialog">Il mio accesso</button>
+       <button hidden="" id="athlete-access-open">Accessi atleti</button>
        <button hidden="" id="admin-open">Gestisci allenatori</button>
       </div>
       <p class="helper" id="menu-account"></p>
@@ -218,7 +227,7 @@
      <input id="access-link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Incolla qui il collegamento" required=""/>
      <button type="submit">Configura accesso</button>
     </form>
-    <p class="helper">Il solo link pubblico dell’app non abilita letture o scritture su Google. Scaricare gli atleti richiede un accesso allenatore valido.</p>
+    <p class="helper" id="access-note">Il solo link pubblico dell’app non abilita letture o scritture su Google. Scaricare gli atleti richiede un accesso allenatore valido.</p>
     <details class="manual-access" id="access-settings">
      <summary>Configurazione manuale e verifica</summary>
      <p class="helper">Usa il servizio Google che termina con /exec, insieme alla tua firma e alla chiave personale.</p>
@@ -356,7 +365,7 @@
     </label>
     <select id="history-session">
     </select>
-    <label for="history-athlete">
+    <label for="history-athlete" id="history-athlete-label">
      Atleta
     </label>
     <select id="history-athlete">
@@ -392,6 +401,11 @@
    </div>
    <div class="dialog-content">
     <p id="access-description"></p>
+    <ul class="access-facts" hidden="" id="access-facts">
+     <li>Vedi le tue statistiche, comprese le serie segnate dall’allenatore.</li>
+     <li>Registri le sessioni che fai per conto tuo: anche i tuoi allenatori le vedono.</li>
+     <li>Gli altri atleti non vedono i tuoi dati, e tu non vedi i loro.</li>
+    </ul>
     <p class="helper" id="access-pending"></p>
     <p id="access-error" class="notice error" role="alert" hidden=""></p>
     <button id="access-activate">Attiva su questo dispositivo</button>
@@ -426,6 +440,17 @@
     </section>
    </div>
   </dialog>
+  <dialog aria-labelledby="athlete-access-title" id="athlete-access-dialog">
+   <div class="dialog-heading">
+    <h2 id="athlete-access-title">Accessi atleti</h2>
+    <button aria-label="Chiudi accessi atleti" class="secondary" data-close="">Chiudi</button>
+   </div>
+   <div class="dialog-content">
+    <p class="helper">Crea un link per ogni atleta e mandaglielo. Chi ha il link vede e registra solo le serie di quell’atleta, quindi non va condiviso. Se lo revochi, le serie restano.</p>
+    <p id="athlete-access-status" role="status" aria-live="polite"></p>
+    <ul class="access-list" id="athlete-access-list"></ul>
+   </div>
+  </dialog>
   <dialog aria-labelledby="share-title" id="share-dialog">
    <div class="dialog-heading">
     <h2 id="share-title">Condividi accesso</h2>
@@ -435,7 +460,7 @@
     <p id="share-description"></p>
     <label for="share-link">Collegamento personale</label>
     <input id="share-link" type="text" readonly="" autocomplete="off"/>
-    <p class="helper">Chi riceve questo collegamento può usare l’accesso dell’allenatore indicato.</p>
+    <p class="helper" id="share-note"></p>
     <div class="admin-toolbar">
      <button id="share-copy">Copia collegamento</button>
      <button class="secondary" id="share-native">Condividi…</button>

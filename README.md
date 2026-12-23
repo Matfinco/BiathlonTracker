@@ -30,7 +30,7 @@ All’apertura l’app controlla gli aggiornamenti e attiva automaticamente una 
 
 **Menu → Statistiche e bersagli** apre `stats.html`, pensata in orizzontale per tablet e computer. Mostra i colpi sui bersagli Terra e Piedi, la percentuale, il punto medio (disco giallo con croce, scarto in mm) e la percentuale per numero di colpo.
 
-- Filtri: periodo, giornata, atleti, allenatori, tipo di allenamento, numero serie, numero colpo, esito e vento.
+- Filtri: periodo, giornata, atleti, chi ha registrato la serie, tipo di allenamento, numero serie, numero colpo, esito e vento.
 - Vista a colpi, colorati per esito, atleta, numero serie o vento, oppure **heatmap**: più è chiara, più colpi sono finiti in quel punto. Ogni bersaglio ha la propria scala.
 - Tocco su un colpo: dettaglio della serie, colpi numerati e opzione per mostrare solo quella serie.
 - Confronto tra due periodi: A (cerchi blu) e B (quadrati arancioni), con percentuali, colpi e punti medi su righe separate. Con la heatmap i due periodi sono affiancati, A a sinistra e B a destra.
@@ -39,6 +39,16 @@ All’apertura l’app controlla gli aggiornamenti e attiva automaticamente una 
 I dati sono quelli di tutti gli allenatori: con un accesso verificato (allenatore o amministratore) la pagina scarica dal foglio solo le righe nuove e le conserva in `BiathlonArchiveDB`, quindi funziona anche offline. Le serie del dispositivo non ancora inviate sono incluse. Se il tab dei colpi viene riordinato a mano il download riparte da capo automaticamente. Senza un accesso verificato il download è bloccato dal server.
 
 Su iPhone e iPad usare l’icona sulla schermata Home: Safari cancella dati e accessi dei siti non visitati da 7 giorni, e i collegamenti aperti da messaggi o email finiscono in Safari, non nell’app. Per attivare un accesso nell’app incollare il collegamento in **Menu → Il mio accesso**.
+
+## Accesso degli atleti
+
+Ogni allenatore apre **Menu → Accessi atleti**, crea il link personale di un atleta e glielo manda. Nello stesso elenco vede l’ultimo accesso e può revocare il link; per sostituirlo lo revoca e ne crea uno nuovo. Le serie restano in ogni caso.
+
+- L’atleta apre il link e conferma: il dispositivo resta legato al suo nome, senza password. All’avvio trova le sue statistiche, le stesse dell’allenatore senza la scelta dell’atleta.
+- **Registra** apre il bersaglio con gli stessi comandi dell’allenatore, vento compreso. Le serie sono firmate “Nome Cognome (atleta)”, così restano distinte da quelle di un allenatore con lo stesso nome. Gli allenatori le vedono e possono filtrarle con **Registrate da**.
+- Lo script Google invia e accetta soltanto le serie di quell’atleta. La sua chiave non apre anagrafica, dati degli altri o gestione.
+- Il link non si attiva su un dispositivo che ha già un accesso allenatore o serie registrate. Per provarlo usare una finestra privata.
+- Chi viene tolto da `Anagrafica` perde l’accesso. Ciò che è già stato scaricato sul dispositivo dell’atleta vi rimane anche dopo una revoca.
 
 ## Pubblicazione e accesso degli allenatori
 
