@@ -626,6 +626,24 @@
     BiathlonDomain.setContext(s,`p${count-1}`,'Azzeramento','T');
     await __uiRepo.onchange();await flush();
   }
+  await test('Portrait lists every athlete in order and saves a full series when another one is tapped',async()=>{
+    await crowd(22);
+    assert(names().length===22&&names().join()===names().slice().sort().join());
+    assert(element('app').dataset.rows===3);
+    await crowd(3);
+    assert(element('athletes').children.length===3&&element('app').dataset.rows===1);
+    for(let i=0;i<4;i++)await tap();
+    await keys()[1].click();await flush();
+    assert(__uiRepo.snapshot.series.length===0,'A partial series was saved');
+    await keys()[0].click();await flush();
+    await tap();
+    await keys()[2].click();await flush();
+    assert(__uiRepo.snapshot.series.length===1&&__uiRepo.snapshot.meta.currentAthleteId==='p0');
+    __uiRepo.snapshot.meta.activeIds=[];
+    await __uiRepo.onchange();await flush();
+    await element('athletes').children[0].click();
+    assert(element('athletes-dialog').open);
+  });
   await tabletTest('Tablet athletes keep one alphabetical order and one fixed place on every page',async()=>{
     await crowd(43);
     const turn=()=>element('athletes').children.at(-1).click(),pages=[];
