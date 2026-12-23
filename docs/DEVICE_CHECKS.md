@@ -5,7 +5,7 @@ Da svolgere prima dell’uso in allenamento. Le prove automatiche usano API simu
 ## Schermo e comandi
 
 - Smartphone indicativamente 360 × 640 e 390 × 844, tablet verticale e orizzontale. Verificare anche modalità installata, browser con barre visibili, tastiera aperta e dimensioni testo aumentate.
-- In verticale il bersaglio sta in alto e tutti i comandi sotto, senza scorrere la pagina: sui telefoni piccoli il bersaglio si riduce, mai sotto il 60% della larghezza. Sul telefono in orizzontale torna a tutta larghezza e lo scorrimento verticale deve funzionare sul bersaglio.
+- In verticale la barra da Modifica a Menu sta sopra il bersaglio e gli altri comandi sotto, senza scorrere la pagina: sui telefoni piccoli il bersaglio si riduce, mai sotto il 60% della larghezza. Sul telefono in orizzontale torna a tutta larghezza e lo scorrimento verticale deve funzionare sul bersaglio.
 - Su tablet in orizzontale il bersaglio sta a sinistra e i comandi in una colonna a destra, senza scorrimento e senza nulla sopra il bersaglio. Verificare iPad con barre del browser visibili e app installata, e la rotazione durante una serie: i colpi devono restare.
 - Tablet, atleti: con 3, 6, 12 e più di 12 atleti il vento non deve cambiare posto. Girare tutte le pagine nei due sensi, aprire “Tutti” e scegliere un atleta dal fondo: l’ordine deve essere lo stesso e nessuno deve spostarsi dopo colpi e salvataggi.
 - Tablet, salvataggio: con la serie completa toccare un altro atleta, poi “Riapri ultima”. Con una serie incompleta il cambio di atleta deve conservare la bozza senza salvarla.

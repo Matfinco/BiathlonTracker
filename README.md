@@ -5,7 +5,7 @@ App per smartphone e tablet per registrare i colpi al poligono, conservare le se
 ## Utilizzo sul campo
 
 - **Tablet in orizzontale:** bersaglio a sinistra e una sola colonna di tasti a destra, sempre nello stesso posto: Terra/Piedi, tipo e serie; Storico, Svuota, Blocca e Menu; atleti; vento; colpi della serie; Annulla e Salva. Nessun comando sta sopra il bersaglio.
-- **Telefono e tablet in verticale:** bersaglio in alto; sotto Terra/Piedi, tipo e serie; Modifica, Storico, Svuota, Blocca e Menu; vento; atleti; Annulla e Salva. Gli atleti occupano solo le righe che servono, tre per riga: con 3 atleti una riga, oltre 6 l’elenco scorre. Lo spazio rimasto va al bersaglio e poi al vento. Le proporzioni 400 × 440 rimangono costanti ovunque.
+- **Telefono e tablet in verticale:** in alto Modifica, Storico, Svuota, Blocca e Menu, poi il bersaglio; sotto Terra/Piedi, tipo e serie; vento; atleti; Annulla e Salva. Gli atleti occupano solo le righe che servono, tre per riga: con 3 atleti una riga, oltre 6 l’elenco scorre. Lo spazio rimasto va al bersaglio e poi al vento. Le proporzioni 400 × 440 rimangono costanti ovunque.
 - **Telefono in orizzontale:** atleta da un menu a tendina, vento dal comando Vento e comandi nella barra in basso.
 - In piedi il bersaglio è tutto nero; a terra è nera solo la zona interna, l’unica valida.
 - **Atleti sul tablet:** tre colonne e quattro righe, in ordine alfabetico, lo stesso ordine di tutti gli altri elenchi. Ogni atleta mantiene pagina e posto finché non cambiano gli atleti in sessione. Da 6 atleti in su l’ultima riga ha pagina precedente, “Tutti” (elenco completo a scorrimento, diviso per pagine) e pagina successiva. Sugli schermi più bassi le righe di atleti diventano tre o due.
