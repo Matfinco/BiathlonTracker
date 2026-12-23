@@ -5,11 +5,12 @@ App per smartphone e tablet per registrare i colpi al poligono, conservare le se
 ## Utilizzo sul campo
 
 - **Tablet in orizzontale:** bersaglio a sinistra e una sola colonna di tasti a destra, sempre nello stesso posto: Terra/Piedi, tipo e serie; Storico, Svuota, Blocca e Menu; atleti; vento; colpi della serie; Annulla e Salva. Nessun comando sta sopra il bersaglio.
-- **Telefono e tablet in verticale:** bersaglio al centro e comandi nella barra in basso. Le proporzioni 400 × 440 rimangono costanti ovunque.
+- **Telefono e tablet in verticale:** bersaglio in alto; sotto Terra/Piedi, tipo e serie; Modifica, Storico, Svuota, Blocca e Menu; vento; atleti; Annulla e Salva. Gli atleti occupano solo le righe che servono, tre per riga: con 3 atleti una riga, oltre 6 l’elenco scorre. Lo spazio rimasto va al bersaglio e poi al vento. Le proporzioni 400 × 440 rimangono costanti ovunque.
+- **Telefono in orizzontale:** atleta da un menu a tendina, vento dal comando Vento e comandi nella barra in basso.
 - In piedi il bersaglio è tutto nero; a terra è nera solo la zona interna, l’unica valida.
 - **Atleti sul tablet:** tre colonne e quattro righe, in ordine alfabetico, lo stesso ordine di tutti gli altri elenchi. Ogni atleta mantiene pagina e posto finché non cambiano gli atleti in sessione. Da 6 atleti in su l’ultima riga ha pagina precedente, “Tutti” (elenco completo a scorrimento, diviso per pagine) e pagina successiva. Sugli schermi più bassi le righe di atleti diventano tre o due.
 - **Menu → Atleti:** toccare un nome lo mette o lo toglie dalla sessione in corso, senza iniziarne una nuova.
-- **Meno tocchi sul tablet:** con la serie completa basta toccare un atleta per salvarla e passare a lui. Serie incomplete e correzioni non vengono mai salvate da sole. “Riapri ultima” riapre la serie appena salvata.
+- **Meno tocchi:** con la serie completa basta toccare un atleta per salvarla e passare a lui. Serie incomplete e correzioni non vengono mai salvate da sole. Sul tablet in orizzontale “Riapri ultima” riapre la serie appena salvata.
 - Atleta, Terra/Piedi, tipo di allenamento e numero della serie sempre visibili. Cambiare allenamento o Terra/Piedi sposta la serie in corso con tutti i colpi e il vento; i centri sono ricalcolati per la nuova posizione. Il numero segue il progressivo della destinazione, separato per sessione, atleta, allenamento e posizione, e avanza solo al salvataggio. Le serie in corso di atleti diversi restano separate.
 - Se riapri l’app dopo più di 4 ore dall’ultimo colpo o salvataggio, chiede se continuare la sessione precedente o iniziarne una nuova (con gli atleti della volta scorsa già spuntati).
 - Se nella destinazione esiste già una vecchia serie incompleta, l’app propone di salvarla prima dello spostamento. Annullare lascia entrambe le serie come sono. Le correzioni dello storico sostituiscono l’originale soltanto quando vengono salvate, anche dopo un cambio di allenamento o posizione.
@@ -19,7 +20,7 @@ App per smartphone e tablet per registrare i colpi al poligono, conservare le se
 - Interfaccia chiara da esterno: un solo font, tre misure di testo, selezione a colore pieno con testo invertito. Marcatori colorati con forme diverse o bianco/nero. Comandi di almeno 56 pixel; gli atleti almeno 48 sui tablet più bassi.
 - Storico di tutte le sessioni, bozze da riprendere, riepilogo locale, backup JSON e ripristino. Aprire una correzione conserva la serie originale fino al nuovo salvataggio.
 - Blocco dei comandi per trasporto/pulizia e mantenimento opzionale dello schermo acceso, dove il browser lo consente.
-- Vento in gradi: si trascina la bandierina lungo una scala graduata, da 0° (pendente) a 90° (tesa), a passi di 5°; a 0° il vento è calmo. Sul tablet rosa e scala sono sempre visibili nella colonna; sul telefono si aprono dal comando Vento. Le serie registrate con i vecchi livelli 0–5 restano leggibili alle inclinazioni disegnate allora: 0°, 15°, 30°, 45°, 65° e 90°.
+- Vento in gradi: si trascina la bandierina lungo una scala graduata, da 0° (pendente) a 90° (tesa), a passi di 5°; a 0° il vento è calmo. Rosa e scala sono sempre visibili; solo sul telefono in orizzontale si aprono dal comando Vento. Le serie registrate con i vecchi livelli 0–5 restano leggibili alle inclinazioni disegnate allora: 0°, 15°, 30°, 45°, 65° e 90°.
 
 Aprire almeno una volta l’app con connessione e attendere nel Menu la conferma **“App pronta per la riapertura senza connessione”**. Poi provare la riapertura in modalità aereo. Il salvataggio locale funziona indipendentemente dalla sincronizzazione.
 

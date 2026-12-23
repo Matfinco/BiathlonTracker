@@ -5,15 +5,16 @@ Da svolgere prima dell’uso in allenamento. Le prove automatiche usano API simu
 ## Schermo e comandi
 
 - Smartphone indicativamente 360 × 640 e 390 × 844, tablet verticale e orizzontale. Verificare anche modalità installata, browser con barre visibili, tastiera aperta e dimensioni testo aumentate.
-- Il bersaglio occupa lo spazio tra intestazione e barra inferiore, con proporzioni 10:11 e mai meno dell’88% della larghezza: sui telefoni piccoli la pagina scorre di poco. Sul telefono in orizzontale torna a tutta larghezza e lo scorrimento verticale deve funzionare sul bersaglio.
+- In verticale il bersaglio sta in alto e tutti i comandi sotto, senza scorrere la pagina: sui telefoni piccoli il bersaglio si riduce, mai sotto il 60% della larghezza. Sul telefono in orizzontale torna a tutta larghezza e lo scorrimento verticale deve funzionare sul bersaglio.
 - Su tablet in orizzontale il bersaglio sta a sinistra e i comandi in una colonna a destra, senza scorrimento e senza nulla sopra il bersaglio. Verificare iPad con barre del browser visibili e app installata, e la rotazione durante una serie: i colpi devono restare.
 - Tablet, atleti: con 3, 6, 12 e più di 12 atleti il vento non deve cambiare posto. Girare tutte le pagine nei due sensi, aprire “Tutti” e scegliere un atleta dal fondo: l’ordine deve essere lo stesso e nessuno deve spostarsi dopo colpi e salvataggi.
 - Tablet, salvataggio: con la serie completa toccare un altro atleta, poi “Riapri ultima”. Con una serie incompleta il cambio di atleta deve conservare la bozza senza salvarla.
 - Tenere premuto un colpo e trascinarlo, con e senza guanti: il mezzo secondo di attesa deve bastare a distinguere il tocco veloce, che aggiunge un colpo. Sul telefono la pagina non deve scorrere durante il trascinamento.
-- Telefono: Modifica, Storico, Blocca, Svuota, Annulla colpo e Salva sempre visibili nella barra inferiore; nessun controllo coperto dalle aree di sistema. In Modifica la barra mostra solo i numeri dei colpi e “Fine modifica”.
+- Telefono in verticale, atleti: con 3 atleti una sola riga e nessuno spazio vuoto; con più di 6 l’elenco scorre col dito, e la scelta o un colpo non devono spostarlo. Con i guanti provare la rosa del vento, più piccola di quella del tablet.
+- Telefono: Modifica, Storico, Blocca, Svuota, Annulla colpo e Salva sempre visibili; nessun controllo coperto dalle aree di sistema. In Modifica compaiono i numeri dei colpi e “Fine modifica”, e il bersaglio non deve cambiare misura.
 - Le finestre scorrono e il pulsante di chiusura rimane raggiungibile. Scorrendo dentro il Menu o un’altra finestra la pagina sotto non deve muoversi; alla chiusura la posizione resta quella di prima.
 - Pizzico e doppio tocco non devono ingrandire la pagina (iPhone, iPad e Android).
-- Il pallino sul Menu è verde con tutto inviato, arancione con operazioni in attesa e rosso dopo un invio fallito. Gli avvisi compaiono sotto l’intestazione (sul tablet orizzontale sopra la riga dei colpi), spariscono da soli (gli errori restano finché non si toccano).
+- Il pallino sul Menu è verde con tutto inviato, arancione con operazioni in attesa e rosso dopo un invio fallito. Gli avvisi compaiono sopra il vento in verticale, sopra la riga dei colpi sul tablet orizzontale e sotto l’intestazione sul telefono in orizzontale, spariscono da soli (gli errori restano finché non si toccano).
 - Provare l’interfaccia chiara al sole, con colpi a colori e in bianco e nero. Leggere nome atleta, posizione, modalità e serie senza avvicinare il dispositivo.
 - Con i guanti effettivamente usati: inserire dieci serie, correggere colpi e scegliere il vento. La compatibilità del guanto e la risposta con schermo bagnato dipendono anche dal dispositivo.
 - Due colpi nello stesso punto devono restare due. In Modifica selezionare un numero e provare tocco e trascinamento con vista ingrandita.

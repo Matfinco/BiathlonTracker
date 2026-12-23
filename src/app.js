@@ -195,6 +195,7 @@
     $('app').classList.toggle('mono',m.shotColor==='white');
     $('target-box').classList.toggle('mono',m.shotColor==='white');
     $('app').classList.toggle('reviewing',isReview);
+    $('app').classList.toggle('editing',editing&&!isReview);
     const athletes=presentAthletes();
     setSelect($('athlete-select'),isReview?[{
       id:r.athleteId,name:r.athlete
@@ -347,21 +348,22 @@
   function canReopen(d){
     return Boolean(wide()&&!review&&d&&!d.shots.length&&!d.replacesId&&lastSaved&&state.series.some(s=>s.id===lastSaved));
   }
-  // Tablet athletes: three columns and a fixed last row that turns pages or opens the full list
+  // Three columns in every layout: pages with a fixed last row on the tablet, one short scrolling list elsewhere
   function athleteKey(a){
     const m=state.meta,b=button('',()=>chooseAthlete(a.id),'athlete-key');
     const saved=state.series.filter(s=>s.athleteId===a.id&&s.sessionId===m.sessionId);
     const current=a.id===m.currentAthleteId,currentKey=currentDraft()?.key;
     const open=Object.values(m.drafts).find(d=>d.athleteId===a.id&&d.sessionId===m.sessionId&&d.shots.length&&(!current||d.key===currentKey));
     const misses=saved.reduce((total,s)=>total+s.shots.filter(x=>x.esito!=='Bersaglio').length,0);
-    b.append(node('b',a.name),node('span',open?`${open.shots.length} ${open.shots.length===1?'colpo':'colpi'} su ${m.shotLimit}`:saved.length?`${saved.length} serie, ${misses} err.`:'0 serie'));
+    b.append(node('b',a.name),node('span',open?wide()?`${open.shots.length} ${open.shots.length===1?'colpo':'colpi'} su ${m.shotLimit}`:`${open.shots.length} / ${m.shotLimit} colpi`:saved.length?`${saved.length} serie, ${misses} err.`:'0 serie'));
     b.setAttribute('aria-pressed',String(current));
     b.disabled=locked;
     return b;
   }
   function renderAthletes(){
-    if(!wide()||review)return;
+    if(review)return;
     const people=presentAthletes(),panel=$('athletes-panel'),gap=8,min=48;
+    if(!wide())return listAthletes(people,panel);
     const rows=Math.max(3,Math.min(5,Math.floor((panel.clientHeight+gap)/(min+gap))));
     const size=athletesPerPage=(rows-1)*3,pages=Math.max(1,Math.ceil(people.length/size)),current=state.meta.currentAthleteId;
     // Follow the athlete only when it changes, so browsing pages is not interrupted
@@ -393,6 +395,21 @@
     $('athletes').replaceChildren(...cells);
     if(!$('everyone').hidden)renderEveryone();
   }
+  function listAthletes(people,panel){
+    const current=state.meta.currentAthleteId,top=panel.scrollTop;
+    // The panel is as tall as its rows, up to two and a glimpse of the third
+    $('app').dataset.rows=Math.min(3,Math.ceil(people.length/3)||1);
+    $('athletes').style.gridTemplateRows='';
+    $('athletes').replaceChildren(...(people.length?people.map(athleteKey):[button('Aggiungi atleti',()=>openDialog('athletes-dialog'),'athlete-add')]));
+    panel.scrollTop=top;
+    if(followedAthlete===current)return;
+    followedAthlete=current;
+    const key=$('athletes').querySelector('[aria-pressed=true]');
+    if(!key)return;
+    const area=panel.getBoundingClientRect(),box=key.getBoundingClientRect(),row=box.height+8;
+    if(box.top<area.top-1)panel.scrollTop+=box.top-area.top;
+    else if(box.bottom>area.bottom)panel.scrollTop+=box.top-area.top-(area.height>=box.height+row?row:0);
+  }
   function renderEveryone(){
     const people=presentAthletes(),cells=[];
     // Same grid and page breaks as the column
@@ -406,7 +423,7 @@
     $('everyone').hidden=!open;
     if(open)renderEveryone();
   }
-  // Tablet wind: one tap or slide on the rose, and the flag dragged along its scale
+  // Wind: one tap or slide on the rose, and the flag dragged along its scale
   let windRose=null,windDial=null,dialogRose=null,dialogDial=null;
   function buildRose(host,{ready,pick,cancel}){
     const parts=new Map();
@@ -418,10 +435,12 @@
         svgNode('path',{class:'arrow',d:'M0 -52V-86M-12 -74L0 -87L12 -74',transform:`rotate(${i*45})`}));
       parts.set(dir,part);
     });
-    const range=svgNode('text',{y:-110,class:'range'}),calm=svgNode('g',{role:'button',tabindex:0,'aria-label':'Vento calmo'}),label=svgNode('text',{y:7});
+    const range=svgNode('text',{y:-110,class:'range'}),calm=svgNode('g',{role:'button',tabindex:0,'aria-label':'Vento calmo'}),label=svgNode('text',{y:7,class:'calm-word'}),zero=svgNode('text',{y:10,class:'calm-zero'});
     range.textContent='Bersagli';
+    // The word does not fit in the small rose of the portrait layout
     label.textContent='Calmo';
-    calm.append(svgNode('circle',{r:35}),label);
+    zero.textContent='0°';
+    calm.append(svgNode('circle',{r:35}),label,zero);
     parts.set('C',calm);
     root.append(...parts.values(),range);
     host.replaceChildren(root);
@@ -472,7 +491,7 @@
     windRose=buildRose($('rose'),{ready:()=>!locked&&!review&&Boolean(currentDraft()),pick:pickDirection,cancel:render});
     windDial=W.dial($('tilt'),{name:'Inclinazione della bandierina',output:$('tilt-deg'),
       oninput:([deg])=>windRose(deg?currentWindDirection():'C'),onchange:([deg])=>saveWind(D.windFrom(currentWindDirection(),deg))});
-    // Phone dialog: same controls, saved only on confirmation
+    // Dialog for phones on their side: same controls, saved only on confirmation
     const direction=()=>windChoice.dir==='C'?lastDirection:windChoice.dir;
     dialogRose=buildRose($('dialog-rose'),{ready:()=>Boolean(windChoice),pick:dir=>chooseWind(dir,windChoice.deg||15),cancel:drawWind});
     dialogDial=W.dial($('dialog-tilt'),{name:'Inclinazione della bandierina',output:$('dialog-tilt-deg'),
@@ -1490,7 +1509,7 @@
     try{
       if(await updates.start())return true;
       const checkReady=async()=>{
-        const cache=await caches.open('biathlon-field-v6-21');
+        const cache=await caches.open('biathlon-field-v6-23');
         $('offline-ready').textContent=await cache.match(new URL('index.html',location.href).href)?'App pronta per la riapertura senza connessione.':'Preparazione offline in corso. Attendi il completamento prima di disconnetterti.';
       };
       await checkReady();
