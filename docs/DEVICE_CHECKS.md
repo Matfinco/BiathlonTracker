@@ -10,6 +10,7 @@ Da svolgere prima dell’uso in allenamento. Le prove automatiche usano API simu
 - Tablet, atleti: con 3, 6, 12 e più di 12 atleti il vento non deve cambiare posto. Girare tutte le pagine nei due sensi, aprire “Tutti” e scegliere un atleta dal fondo: l’ordine deve essere lo stesso e nessuno deve spostarsi dopo colpi e salvataggi.
 - Tablet, salvataggio: con la serie completa toccare un altro atleta, poi “Riapri ultima”. Con una serie incompleta il cambio di atleta deve conservare la bozza senza salvarla.
 - Tenere premuto un colpo e trascinarlo, con e senza guanti: il mezzo secondo di attesa deve bastare a distinguere il tocco veloce, che aggiunge un colpo. Sul telefono la pagina non deve scorrere durante il trascinamento.
+- iPhone con app sulla schermata Home e in Safari: la barra da Modifica a Menu deve essere nitida, senza la sfocatura di iOS sotto l’orologio.
 - Telefono in verticale, atleti: con 3 atleti una sola riga e nessuno spazio vuoto; con più di 6 l’elenco scorre col dito, e la scelta o un colpo non devono spostarlo. Con i guanti provare la rosa del vento, più piccola di quella del tablet.
 - Telefono: Modifica, Storico, Blocca, Svuota, Annulla colpo e Salva sempre visibili; nessun controllo coperto dalle aree di sistema. In Modifica compaiono i numeri dei colpi e “Fine modifica”, e il bersaglio non deve cambiare misura.
 - Le finestre scorrono e il pulsante di chiusura rimane raggiungibile. Scorrendo dentro il Menu o un’altra finestra la pagina sotto non deve muoversi; alla chiusura la posizione resta quella di prima.
