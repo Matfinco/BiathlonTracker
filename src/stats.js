@@ -13,8 +13,9 @@
   }
   const PERIOD={a:'#1e9bff',b:'#ff9f1a'};
   const ARROWS={C:'',N:'↑',NE:'↗',E:'→',SE:'↘',S:'↓',SW:'↙',W:'←',NW:'↖'};
+  const NEW_CURSOR={cursor:1,cursorId:'',tombCursor:1,updatedAt:null};
   const repo=new BiathlonRepository(),sync=new BiathlonSync(repo);
-  let local=null,archive=new Map(),cursor={cursor:1,cursorId:'',tombCursor:1,updatedAt:null};
+  let local=null,archive=new Map(),cursor={...NEW_CURSOR};
   let all=[],options={athletes:[],coaches:[],types:[],seqs:[]},selected=null,focus=false,downloading=false,frame=0;
   const excluded={athletes:new Set(),coaches:new Set(),types:new Set(),seqs:new Set()};
   const view={from:'',to:'',fromB:'',toB:'',compare:false,number:0,esito:'all',windMin:0,windMax:W.MAX,color:'esito',mpi:true,heat:false};
@@ -91,6 +92,23 @@
     }
   };
 
+  // The archive on this device belongs to its access: all athletes for a coach, one for an athlete
+  const owner=()=>local?.meta.athleteId||'';
+  async function claimArchive(){
+    if((cursor.owner||'')===owner())return;
+    archive.clear();
+    cursor={...NEW_CURSOR,owner:owner()};
+    await ArchiveDB.save(archive,{changed:new Set(),removed:new Set()},true,cursor);
+  }
+  // An athlete gets the same page without the choice of the athlete
+  function showOwner(){
+    const own=Boolean(owner());
+    document.body.classList.toggle('own',own);
+    for(const id of ['back-link','archive-refresh','athlete-section','color-athlete'])$(id).hidden=own;
+    for(const id of ['own-record','own-menu'])$(id).hidden=!own;
+    $('stats-title').textContent=own?local.meta.roster[0]?.name||'Le mie statistiche':'Statistiche tiro';
+    if(own&&view.color==='athlete')view.color='esito';
+  }
   function dataStatus(){
     const pending=all.filter(s=>s.source==='local').length;
     const updated=cursor.updatedAt?new Date(cursor.updatedAt).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
@@ -141,13 +159,20 @@
     downloading=true;
     $('archive-refresh').disabled=true;
     try{
+      await claimArchive();
+      // An athlete may open this page without passing by the range: send what is waiting first
+      if(owner()&&local.outbox.length){
+        await sync.run().catch(()=>{});
+        sync.stop();
+        local=await repo.read();
+      }
       for(let page=0;page<200;page++){
         status(`Scaricamento archivio… ${archive.size} serie`);
         const r=await requestArchive(config,{action:'archive',cursor:cursor.cursor,cursorId:cursor.cursorId,tombCursor:cursor.tombCursor,inserts:[],deletes:[]});
         if(!Array.isArray(r.rows)||!Number.isInteger(r.cursor))throw Error(outdated(config[0]));
         const diff=S.applyArchivePage(archive,r);
         // Each page is saved with its cursor: an interrupted download resumes from there
-        cursor={cursor:r.cursor,cursorId:r.cursorId,tombCursor:r.tombCursor,updatedAt:r.done?new Date().toISOString():cursor.updatedAt};
+        cursor={cursor:r.cursor,cursorId:r.cursorId,tombCursor:r.tombCursor,updatedAt:r.done?new Date().toISOString():cursor.updatedAt,owner:owner()};
         await ArchiveDB.save(archive,diff,r.reset,cursor);
         if(r.done)break;
       }
@@ -266,6 +291,7 @@
     $('wind-max').textContent=`${view.windMax}°`;
   }
   function rebuild(){
+    showOwner();
     all=S.mergeSources(Array.from(archive.values()),local);
     if(selected&&!all.some(s=>s.id===selected.id)){
       selected=null;
@@ -527,7 +553,7 @@
     $('detail-title').textContent=`${s.athlete} · Serie ${s.series} · ${s.type}`;
     const deg=S.tilt(s),old=!Number.isInteger(s.windDeg)&&deg?`, segnato come ${s.windInt} su 5`:'';
     const wind=deg?`vento ${ARROWS[s.windDir]||''} ${deg}°${old}`:'vento calmo';
-    $('detail-info').textContent=`${s.date?dayLabel(s.date):''} · ${s.position==='T'?'Terra':'Piedi'} · allenatore ${s.coach||'non indicato'} · ${wind} · ${missText(misses)} su ${s.shots.length}${s.source==='local'?' · non ancora sincronizzata':''}`;
+    $('detail-info').textContent=`${s.date?dayLabel(s.date):''} · ${s.position==='T'?'Terra':'Piedi'} · ${s.coach?`registrata da ${s.coach}`:'senza firma'} · ${wind} · ${missText(misses)} su ${s.shots.length}${s.source==='local'?' · non ancora sincronizzata':''}`;
     $('detail-shots').replaceChildren(...s.shots.map(x=>node('li',`${x.seq} ${x.esito==='Bersaglio'?'✓':'×'}`,x.esito==='Bersaglio'?'hit':'miss')));
     $('detail-focus').setAttribute('aria-pressed',String(focus));
     $('detail-focus').textContent=focus?'Mostra tutti i colpi':'Mostra solo questa serie';
@@ -661,9 +687,14 @@
     frame=requestAnimationFrame(render);
   }):null;
   observer?.observe(document.querySelector('.targets'));
+  // An athlete has no refresh key: coming back to the page looks for new series
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'&&owner())download();
+  });
   repo.onchange=async()=>{
     try{
       local=await repo.read();
+      if(!downloading)await claimArchive();
       rebuild();
       status(dataStatus());
     }catch(error){}
@@ -678,6 +709,7 @@
       const saved=await ArchiveDB.load();
       for(const s of saved.series)archive.set(s.id,s);
       if(saved.cursor)cursor=saved.cursor;
+      await claimArchive();
     }catch(error){
       status(`Archivio statistiche non disponibile: ${error.message}`,true);
     }

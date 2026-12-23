@@ -32,21 +32,21 @@
       const raw=text(value);
       if(raw.length>8192)throw Error();
       const hash=raw.slice(raw.indexOf('#'));
-      const admin=hash.startsWith('#gestione=');
-      if(!admin&&!hash.startsWith('#accesso='))throw Error();
+      const admin=hash.startsWith('#gestione='),athlete=hash.startsWith('#atleta=');
+      if(!admin&&!athlete&&!hash.startsWith('#accesso='))throw Error();
       const data=JSON.parse(decodeURIComponent(hash.slice(hash.indexOf('=')+1)));
       if(data.v!==1||(!admin&&typeof data.name!=='string')||typeof data.token!=='string'||typeof data.url!=='string')throw Error();
       const coachName=admin?'':text(data.name),apiToken=text(data.token),cloudUrl=validUrl(data.url);
       if((!admin&&(!coachName||coachName.length>120))||apiToken.length<16||apiToken.length>250||!/^[A-Za-z0-9_-]+$/.test(apiToken))throw Error();
       if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(cloudUrl))throw Error();
-      return {role:admin?'admin':'coach',coachName,apiToken,cloudUrl};
+      return {role:admin?'admin':athlete?'athlete':'coach',coachName,apiToken,cloudUrl};
     } catch(error) {
-      throw Error('Collegamento personale non valido. Chiedi all’amministratore di copiarlo nuovamente.');
+      throw Error('Collegamento personale non valido. Chiedi a chi te l’ha mandato di copiarlo nuovamente.');
     }
   }
   function invitationLink(config,appUrl) {
     const base=validUrl(appUrl).split(/[?#]/)[0];
-    return base+'#accesso='+encodeURIComponent(JSON.stringify({v:1,name:config.coachName,token:config.apiToken,url:config.cloudUrl}));
+    return base+(config.role==='athlete'?'#atleta=':'#accesso=')+encodeURIComponent(JSON.stringify({v:1,name:config.coachName,token:config.apiToken,url:config.cloudUrl}));
   }
   function limit(value) {
     const n = Number(value);
@@ -98,7 +98,7 @@
     const sessionId = uid(), startedAt = new Date().toISOString();
     return {
       meta: {
-        schemaVersion: VERSION, revision: 0, coachName: '', cloudUrl: '', lookerUrl: '', apiToken: '', adminUrl: '', adminToken: '', coachAdmin: false, theme: 'day', shotColor: 'color', shotLimit: 5, roster: [], activeIds: [], currentAthleteId: '', currentPos: 'T', currentMode: 'Azzeramento', currentWind: {
+        schemaVersion: VERSION, revision: 0, coachName: '', cloudUrl: '', lookerUrl: '', apiToken: '', athleteId: '', adminUrl: '', adminToken: '', coachAdmin: false, theme: 'day', shotColor: 'color', shotLimit: 5, roster: [], activeIds: [], currentAthleteId: '', currentPos: 'T', currentMode: 'Azzeramento', currentWind: {
           dir:'C',int:0
         }, sessionId, lastActivity: Date.now(), counters: {
         }, drafts: {
@@ -343,6 +343,19 @@
       Object.assign(local,a);
     }
   }
+  // Lock this device to one athlete, never on top of data that belongs to someone else
+  function activateAthlete(state, athlete, access) {
+    const m=state.meta,own=roster([athlete])[0];
+    if(m.athleteId&&m.athleteId!==own.id)throw Error(`Questo dispositivo è già di ${m.roster[0]?.name||'un altro atleta'}. Usa il tuo, oppure fai prima un reset da Menu → Impostazioni.`);
+    if(!m.athleteId){
+      if(m.apiToken||m.adminToken)throw Error('Questo dispositivo è di un allenatore. Apri il link sul dispositivo dell’atleta, o in una finestra privata per provarlo.');
+      if(state.series.length||state.outbox.length||Object.values(m.drafts).some(d=>d.shots.length))throw Error('Su questo dispositivo ci sono già serie registrate. Apri il link sul dispositivo dell’atleta.');
+      m.drafts={};
+      m.counters={};
+    }
+    Object.assign(m,access,{athleteId:own.id,coachAdmin:false,roster:[own],activeIds:[own.id],currentAthleteId:own.id});
+    draft(state);
+  }
   function migrate(old) {
     if (!old || typeof old!=='object') return create();
     if (old.meta) return validate(old);
@@ -415,6 +428,6 @@
     return s;
   }
   root.BiathlonDomain={
-    MODES,VERSION,clone,uid,id,validUrl,syncUrl,invitation,invitationLink,limit,wind,tilt,windFrom,windOf,shot,shots,key,counterKey,create,roster,draft,checkedDraft,addShot,setContext,changeSeriesContext,packet,enqueue,liveSessionId,returnToLiveSession,IDLE_LIMIT,sessionIdle,touchSession,saveSeries,removeSeries,editSeries,startSession,mergeRoster,migrate,validate
+    MODES,VERSION,clone,uid,id,validUrl,syncUrl,invitation,invitationLink,limit,wind,tilt,windFrom,windOf,shot,shots,key,counterKey,create,roster,draft,checkedDraft,addShot,setContext,changeSeriesContext,packet,enqueue,liveSessionId,returnToLiveSession,IDLE_LIMIT,sessionIdle,touchSession,saveSeries,removeSeries,editSeries,startSession,mergeRoster,activateAthlete,migrate,validate
   };
 })(globalThis);

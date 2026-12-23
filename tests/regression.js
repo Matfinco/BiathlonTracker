@@ -1161,8 +1161,8 @@
   });
   await test('Server responses carry the protocol version, also on refusals',()=>{
     server();
-    equal(post({action:'roster'}).serverVersion,4);
-    equal(post({token:'wrong-token-value',action:'archive'}).serverVersion,4);
+    equal(post({action:'roster'}).serverVersion,5);
+    equal(post({token:'wrong-token-value',action:'archive'}).serverVersion,5);
   });
   await test('Refusals keep the server version so the app can detect an outdated deployment',async()=>{
     const s=setup();
@@ -1192,6 +1192,95 @@
   function statSeries(over){
     return {id:over.id||'s'+Math.random(),date:'2026-11-20',type:'i3',coach:'Coach',athlete:'Anna',athleteId:'a1',position:'T',series:'1T',number:1,windDir:'C',windInt:0,shots:[],...over};
   }
+  // Two athletes with an ID each, one link for the first
+  function athleteServer(){
+    server();
+    sheets.Anagrafica.grid=[['Nome','Email','Note','AtletaID'],['Atleta A','a@example.test','','1'],['Atleta B','b@example.test','','2']];
+    return post({action:'athletes.create',id:'1'}).athletes.find(a=>a.id==='1');
+  }
+  function athletePacket(over={}){
+    return {...serverPacket(),coach:'Atleta A (atleta)',...over};
+  }
+  await test('Any coach hands out one link per athlete; it opens only that athlete',()=>{
+    const a=athleteServer();
+    assert(a.active&&a.token.length>=16);
+    const invite=D.invitation(D.invitationLink({role:'athlete',coachName:a.name,apiToken:a.token,cloudUrl:'https://script.google.com/macros/s/test/exec'},'https://example.test/app/'));
+    equal([invite.role,invite.coachName,invite.apiToken],['athlete','Atleta A',a.token]);
+    const me=post({token:a.token,action:'roster'});
+    equal([me.coach,me.admin,me.athlete,me.roster],['Atleta A (atleta)',false,{id:'1',name:'Atleta A'},[{id:'1',name:'Atleta A'}]]);
+    const listed=post({token:'other-token',action:'athletes.list'}).athletes;
+    equal(listed.map(x=>[x.name,x.active,Boolean(x.token)]),[['Atleta A',true,true],['Atleta B',false,false]]);
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(listed[0].lastSeen));
+    equal(post({action:'athletes.create',id:'missing'}).status,'error');
+  });
+  await test('An athlete key never reaches coach, management or anonymous-only paths',()=>{
+    const a=athleteServer();
+    for(const action of ['athletes.list','athletes.create','athletes.revoke','admin.list','admin.create','admin.promote','connection','unknown'])equal(post({token:a.token,action,id:'2',name:'X'}).status,'error');
+    equal(doGet({parameter:{token:a.token}}).status,'error');
+    equal(post({token:'',action:'athletes.list'}).status,'error');
+    equal(admin('admin.create',{name:'Atleta A (Atleta)'}).status,'error');
+  });
+  await test('An athlete downloads only their own series, old rows without ID included',()=>{
+    const a=athleteServer(),mine=serverPacket(),theirs={...serverPacket(),athleteId:'2',athlete:'Atleta B'};
+    post({inserts:[theirs]});post({inserts:[mine]});
+    const old=(id,name)=>[id,'2025-01-01','Gara','Coach',name,'T','1T',1,200,220,0,'Bersaglio','C',0,'FALSE'];
+    sheets.Database.grid.push(old('old-a','atleta a'),old('old-b','Atleta B'));
+    const {map}=archiveAll(a.token);
+    equal(Array.from(map.keys()).sort(),[mine.id,'old-a'].sort());
+    equal(archiveAll().map.size,4);
+    // A shared name proves nothing: the old row stays with the coaches
+    sheets.Anagrafica.grid.push(['Atleta A','','','3']);
+    equal(Array.from(archiveAll(a.token).map.keys()),[mine.id]);
+  });
+  await test('An athlete records and deletes only their own series',()=>{
+    const a=athleteServer(),coachSeries=serverPacket(),mine=athletePacket({athlete:'Altro nome'});
+    post({inserts:[coachSeries]});
+    equal(post({token:a.token,inserts:[mine]}).ack.inserts,[mine.id]);
+    const row=sheets.Database.grid.find(r=>r[0]===mine.id);
+    equal([row[3],row[4],row[15]],['Atleta A (atleta)','Atleta A','1']);
+    equal(post({token:a.token,inserts:[athletePacket({athleteId:'2'})]}).status,'error');
+    equal(post({token:a.token,inserts:[athletePacket({coach:'Coach'})]}).status,'error');
+    equal(post({token:a.token,deletes:[coachSeries.id]}).status,'error');
+    equal(post({deletes:[mine.id]}).status,'error');
+    // Another athlete with the same name has the same signature, not the same series
+    sheets.Anagrafica.grid.push(['Atleta A','','','3']);
+    const twin=post({action:'athletes.create',id:'3'}).athletes.find(x=>x.id==='3');
+    equal(post({token:twin.token,deletes:[mine.id]}).status,'error');
+    equal(post({token:a.token,deletes:[mine.id]}).ack.deletes,[mine.id]);
+    equal(archiveAll(a.token).map.size,1);
+  });
+  await test('Revoked, replaced or orphaned athlete links stop working and series stay',()=>{
+    const a=athleteServer(),mine=athletePacket();
+    post({token:a.token,inserts:[mine]});
+    equal(post({action:'athletes.revoke',id:'1'}).athletes[0].token,'');
+    assert(/revocato/.test(post({token:a.token,action:'archive'}).error));
+    const again=post({action:'athletes.create',id:'1'}).athletes[0];
+    assert(again.token!==a.token);
+    equal(post({token:a.token,action:'roster'}).status,'error');
+    equal(archiveAll(again.token).map.size,1);
+    // Out of the roster: no access, and the coach still sees the live link to revoke
+    sheets.Anagrafica.grid.splice(1,1);
+    equal(post({token:again.token,action:'archive'}).status,'error');
+    equal(post({token:again.token,inserts:[athletePacket()]}).status,'error');
+    assert(post({action:'athletes.list'}).athletes.some(x=>x.id==='1'&&x.missing&&x.active));
+    equal(post({action:'athletes.revoke',id:'1'}).athletes.some(x=>x.id==='1'),false);
+  });
+  await test('A device becomes an athlete\'s only when it holds nobody else\'s data',()=>{
+    const access={coachName:'Atleta A (atleta)',cloudUrl:'https://script.google.com/macros/s/test/exec',apiToken:'personal-athlete-token'},anna={id:'1',name:'Atleta A'};
+    const fresh=D.create();
+    D.activateAthlete(fresh,anna,access);
+    equal([fresh.meta.athleteId,fresh.meta.currentAthleteId,fresh.meta.activeIds,D.draft(fresh,false).athleteId],['1','1',['1'],'1']);
+    add(fresh);save(fresh);
+    equal(fresh.outbox[0].payload.coach,'Atleta A (atleta)');
+    // The same athlete can use a new link, another one cannot
+    D.activateAthlete(fresh,anna,{...access,apiToken:'second-athlete-token'});
+    equal([fresh.meta.apiToken,fresh.series.length],['second-athlete-token',1]);
+    const refused=(state,athlete)=>{const before=JSON.stringify(state);let error=null;try{D.activateAthlete(state,athlete,access);}catch(e){error=e;}assert(error);equal(JSON.stringify(state),before);};
+    refused(fresh,{id:'2',name:'Atleta B'});
+    const coach=D.create();coach.meta.apiToken='coach-token';refused(coach,anna);
+    const used=setup();add(used);refused(used,anna);
+    equal(D.validate(fresh).meta.athleteId,'1');
+  });
   await test('Statistics filter by period, athlete, coach, shot number and result',()=>{
     const hit={seq:1,x:200,y:220,esito:'Bersaglio'},miss={seq:2,x:300,y:220,esito:'Errore'};
     const list=[
